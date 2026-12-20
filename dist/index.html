@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><link rel="icon" href="data:," /><title>Shotline — Previs Studio</title
+  ><link rel="stylesheet" href="style.css" />
+  <script src="icons.js"></script>
+  <body>
+    <header>
+      <b class="brand"
+        ><svg width="30" height="30" viewBox="0 0 32 32">
+          <path
+            fill="#ad92ff"
+            d="M2 6h10L2 23zm14 0h13L16 26H3zm14 4v16H20z"
+          /></svg
+        >Shotline</b
+      ><span class="divider"></span><button id="project"></button
+      ><small id="saved"></small>
+      <div class="grow"></div>
+      <button id="undo" title="Undo (⌘Z)"><i data-lucide="undo-2"></i></button
+      ><button id="redo" title="Redo"><i data-lucide="redo-2"></i></button
+      ><span class="divider"></span
+      ><button class="outline" id="agent">
+        <i data-lucide="square-terminal"></i>Agent</button
+      ><button id="export" class="primary">
+        <i data-lucide="upload"></i> Export
+      </button>
+    </header>
+    <main>
+      <aside>
+        <div class="bar">
+          <strong>Shots</strong><small id="count"></small>
+          <div class="grow"></div>
+          <button id="add" title="Add shot"><i data-lucide="plus"></i></button>
+        </div>
+        <div id="shots"></div>
+      </aside>
+      <section>
+        <div class="bar">
+          <div id="views" class="tabs"></div>
+          <div class="grow"></div>
+          <button id="guides" title="Composition guides">
+            <i data-lucide="grid-3x3"></i></button
+          ><button id="draw" title="Draw on frame">
+            <i data-lucide="pencil"></i>Draw</button
+          ><button id="full" title="Expand monitor">
+            <i data-lucide="maximize"></i>
+          </button>
+        </div>
+        <div id="monitor">
+          <div id="frame">
+            <canvas id="screen"></canvas><canvas id="ink"></canvas>
+          </div>
+          <div id="drawbar" hidden></div>
+        </div>
+        <div id="transport">
+          <span id="time"></span>
+          <div id="controls">
+            <button id="prev" title="Previous shot">
+              <i data-lucide="skip-back"></i></button
+            ><button id="back" title="Previous frame">
+              <i data-lucide="step-back"></i></button
+            ><button id="play"></button
+            ><button id="forward" title="Next frame">
+              <i data-lucide="step-forward"></i></button
+            ><button id="next" title="Next shot">
+              <i data-lucide="skip-forward"></i>
+            </button>
+          </div>
+          <button id="loop" title="Loop"><i data-lucide="repeat-2"></i></button>
+        </div>
+      </section>
+      <article>
+        <div class="bar">
+          <strong>Inspector</strong>
+          <div class="grow"></div>
+          <button id="copy" title="Duplicate shot">
+            <i data-lucide="copy"></i></button
+          ><button id="delete" title="Delete shot">
+            <i data-lucide="trash-2"></i>
+          </button>
+        </div>
+        <div id="tabs" class="tabs"></div>
+        <div id="panel"></div>
+      </article>
+    </main>
+    <footer>
+      <div class="bar">
+        <strong>Timeline</strong><small id="details"></small>
+        <div class="grow"></div>
+        <button id="split" title="Split at playhead">
+          <i data-lucide="scissors"></i></button
+        ><span class="divider"></span><i data-lucide="zoom-out"></i
+        ><input id="zoom" type="range" min="1" max="5" step=".1" value="1" /><i
+          data-lucide="zoom-in"
+        ></i>
+      </div>
+      <div id="scroll"><div id="timeline"></div></div>
+    </footer>
+    <dialog>
+      <div id="modal"></div>
+      <button id="close" title="Close"><i data-lucide="x"></i></button>
+    </dialog>
+    <div id="toast" hidden></div>
+    <input hidden type="file" id="file" />
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

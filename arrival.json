@@ -1,0 +1,434 @@
+{
+  "name": "The Arrival",
+  "fps": 24,
+  "aspect": "2.39:1",
+  "sensor": 36,
+  "shots": [
+    {
+      "name": "First light",
+      "duration": 5,
+      "from": [
+        0,
+        1.32,
+        5.9
+      ],
+      "to": [
+        0,
+        1.18,
+        4.7
+      ],
+      "aim": [
+        0,
+        1.01,
+        0
+      ],
+      "endAim": [
+        0,
+        1.01,
+        0
+      ],
+      "lens": 35,
+      "endLens": 35,
+      "roll": 0,
+      "focus": 5.99,
+      "endFocus": 5.99,
+      "stop": 5.6,
+      "vig": 0.28,
+      "dist": 0,
+      "ease": "Smooth",
+      "light": "Sunset",
+      "set": "Canyon",
+      "items": [
+        {
+          "type": "Explorer",
+          "pos": [
+            -1.05,
+            0,
+            0
+          ],
+          "end": [
+            -1.05,
+            0,
+            -1.2
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "type": "Lander",
+          "pos": [
+            3.6,
+            0,
+            -12
+          ],
+          "end": [
+            3.6,
+            0,
+            -12
+          ],
+          "path": [],
+          "yaw": -22,
+          "scale": 1
+        }
+      ],
+      "marks": [],
+      "prompt": "Slow push toward a lone explorer approaching the stranded lander. Dust drifts across the valley."
+    },
+    {
+      "name": "The crossing",
+      "duration": 4,
+      "from": [
+        3,
+        0.63,
+        1
+      ],
+      "to": [
+        3,
+        0.72,
+        -2
+      ],
+      "aim": [
+        -1,
+        0.91,
+        -2.4
+      ],
+      "endAim": [
+        -1,
+        0.91,
+        -2.4
+      ],
+      "lens": 28,
+      "endLens": 28,
+      "roll": 0,
+      "focus": 4.57,
+      "endFocus": 4.31,
+      "stop": 5.6,
+      "vig": 0.28,
+      "dist": 0,
+      "ease": "Smooth",
+      "light": "Sunset",
+      "set": "Canyon",
+      "items": [
+        {
+          "type": "Explorer",
+          "pos": [
+            -1,
+            0,
+            -1.2
+          ],
+          "end": [
+            -1,
+            0,
+            -3.5999999999999996
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "type": "Lander",
+          "pos": [
+            3.6,
+            0,
+            -12
+          ],
+          "end": [
+            3.6,
+            0,
+            -12
+          ],
+          "path": [],
+          "yaw": -22,
+          "scale": 1
+        }
+      ],
+      "marks": [],
+      "prompt": "Track beside the explorer as boots cross the red sand."
+    },
+    {
+      "name": "Visor",
+      "duration": 3,
+      "from": [
+        0.34,
+        1.68,
+        -5.28
+      ],
+      "to": [
+        0.15,
+        1.69,
+        -5.09
+      ],
+      "aim": [
+        -1,
+        1.6,
+        -3.6
+      ],
+      "endAim": [
+        -1,
+        1.6,
+        -3.6
+      ],
+      "lens": 70,
+      "endLens": 70,
+      "roll": 0,
+      "focus": 2.15,
+      "endFocus": 1.88,
+      "stop": 5.6,
+      "vig": 0.28,
+      "dist": 0,
+      "ease": "Smooth",
+      "light": "Sunset",
+      "set": "Canyon",
+      "items": [
+        {
+          "type": "Explorer",
+          "pos": [
+            -1,
+            0,
+            -3.6
+          ],
+          "end": [
+            -1,
+            0,
+            -3.6
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "type": "Lander",
+          "pos": [
+            3.6,
+            0,
+            -12
+          ],
+          "end": [
+            3.6,
+            0,
+            -12
+          ],
+          "path": [],
+          "yaw": -22,
+          "scale": 1
+        }
+      ],
+      "marks": [],
+      "prompt": "Hold on the amber visor. A glint of light passes across it."
+    },
+    {
+      "name": "The signal",
+      "duration": 4,
+      "from": [
+        -0.8,
+        1.49,
+        -2.18
+      ],
+      "to": [
+        -0.43,
+        1.52,
+        -2.39
+      ],
+      "aim": [
+        0.6,
+        1.6,
+        -7
+      ],
+      "endAim": [
+        0.6,
+        1.6,
+        -7
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 1.43,
+      "endFocus": 10,
+      "stop": 1.4,
+      "vig": 0.28,
+      "dist": 0,
+      "ease": "Smooth",
+      "light": "Sunset",
+      "set": "Canyon",
+      "items": [
+        {
+          "type": "Explorer",
+          "pos": [
+            -1,
+            0,
+            -3.6
+          ],
+          "end": [
+            -1,
+            0,
+            -3.6
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "type": "Lander",
+          "pos": [
+            3.6,
+            0,
+            -12
+          ],
+          "end": [
+            3.6,
+            0,
+            -12
+          ],
+          "path": [],
+          "yaw": -22,
+          "scale": 1
+        }
+      ],
+      "marks": [],
+      "prompt": "Shift focus from the explorer to the hull."
+    },
+    {
+      "name": "Touchdown site",
+      "duration": 5,
+      "from": [
+        9,
+        6,
+        4
+      ],
+      "to": [
+        7,
+        4,
+        2
+      ],
+      "aim": [
+        1,
+        1,
+        -8
+      ],
+      "endAim": [
+        1,
+        1,
+        -8
+      ],
+      "lens": 32,
+      "endLens": 32,
+      "roll": 0,
+      "focus": 12.56,
+      "endFocus": 11.75,
+      "stop": 5.6,
+      "vig": 0.28,
+      "dist": 0,
+      "ease": "Smooth",
+      "light": "Sunset",
+      "set": "Canyon",
+      "items": [
+        {
+          "type": "Explorer",
+          "pos": [
+            -1,
+            0,
+            -3.6
+          ],
+          "end": [
+            -1,
+            0,
+            -6.6
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "type": "Lander",
+          "pos": [
+            3.6,
+            0,
+            -12
+          ],
+          "end": [
+            3.6,
+            0,
+            -12
+          ],
+          "path": [],
+          "yaw": -22,
+          "scale": 1
+        }
+      ],
+      "marks": [],
+      "prompt": "Crane down to reveal the scope of the landing site."
+    },
+    {
+      "name": "Last approach",
+      "duration": 3,
+      "from": [
+        0.4,
+        0.72,
+        -5
+      ],
+      "to": [
+        0.4,
+        0.8,
+        -6
+      ],
+      "aim": [
+        3,
+        1.5,
+        -12
+      ],
+      "endAim": [
+        3,
+        1.5,
+        -12
+      ],
+      "lens": 29,
+      "endLens": 29,
+      "roll": 0,
+      "focus": 2.13,
+      "endFocus": 2.13,
+      "stop": 5.6,
+      "vig": 0.28,
+      "dist": 0,
+      "ease": "Smooth",
+      "light": "Sunset",
+      "set": "Canyon",
+      "items": [
+        {
+          "type": "Explorer",
+          "pos": [
+            -1,
+            0,
+            -6.6
+          ],
+          "end": [
+            -1,
+            0,
+            -7.6
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "type": "Lander",
+          "pos": [
+            3.6,
+            0,
+            -12
+          ],
+          "end": [
+            3.6,
+            0,
+            -12
+          ],
+          "path": [],
+          "yaw": -22,
+          "scale": 1
+        }
+      ],
+      "marks": [],
+      "prompt": "Tilt up slightly to frame the silent lander against the sky."
+    }
+  ]
+}
