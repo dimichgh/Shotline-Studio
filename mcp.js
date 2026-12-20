@@ -1,0 +1,417 @@
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { work, url } from "./server.js";
+import { item, demo, clone, validate, total } from "./dist/model.js";
+import {
+  cue,
+  tracks,
+  poses,
+  moods,
+  effects,
+  controls,
+  presets,
+} from "./dist/performance.js";
+async function api(path, data) {
+  let response = await fetch(
+    url + "/api/" + path,
+    data
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+          signal: AbortSignal.timeout(1200000),
+        }
+      : {},
+  );
+  let result = await response.json();
+  if (!response.ok) throw Error(result.error);
+  return result;
+}
+async function ensure() {
+  let info = await api("info").catch(() => null);
+  if (!info) {
+    let child = spawn(
+      process.execPath,
+      [fileURLToPath(new URL("./server.js", import.meta.url))],
+      { detached: true, stdio: "ignore" },
+    );
+    child.unref();
+    for (let i = 0; i < 60 && !info; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      info = await api("info").catch(() => null);
+    }
+  }
+  if (info?.name !== "Shotline" || info.home !== work)
+    throw Error(
+      "Local studio port occupied or unavailable. Check SHOTLINE_PORT and SHOTLINE_HOME.",
+    );
+}
+const str = { type: "string" },
+  num = { type: "number" },
+  bool = { type: "boolean" },
+  obj = { type: "object" },
+  arr = { type: "array" },
+  int = { type: "integer", minimum: 0 },
+  vec = { ...arr, items: num, minItems: 3, maxItems: 3 },
+  choice = (values) => ({ ...str, enum: values });
+let specs = [];
+function tool(name, description, properties = {}, required = [], read = false) {
+  specs.push({
+    name,
+    description,
+    inputSchema: {
+      type: "object",
+      properties: read ? properties : { ...properties, revision: int },
+      required,
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: read },
+  });
+}
+const shot = { shot: int },
+  actor = { ...shot, actor: int },
+  time = { start: num, duration: num },
+  audio = {
+    ...shot,
+    ...time,
+    actor: int,
+    gain: num,
+    pan: num,
+    fadeIn: num,
+    fadeOut: num,
+    duck: num,
+    xyz: vec,
+    automation: arr,
+    source: str,
+    loop: bool,
+  };
+tool(
+  "project_read",
+  "Get the live project, zero-based shots and object indices. Binary assets elided unless includeMedia=true.",
+  { includeMedia: bool },
+  [],
+  true,
+);
+tool(
+  "project_create",
+  "Replace live project with a new single-shot project or an entire supplied project. First read and supply the current revision.",
+  { name: str, project: obj },
+  ["revision"],
+);
+tool(
+  "scene_create",
+  "Append a shot copied from the specified shot or last shot. Optional shot fields override the copy.",
+  { ...shot, name: str, settings: obj },
+);
+tool(
+  "actor_add",
+  "Add a character or prop. Actors face +Z. Positions in meters, Y up.",
+  {
+    ...shot,
+    type: choice(["Actor", "Explorer", "Rock", "Wall", "Crate", "Lander"]),
+    pos: vec,
+    yaw: num,
+    scale: num,
+    name: str,
+  },
+);
+tool(
+  "actor_set_pose",
+  "Set detailed Actor pose and optional joint angles in degrees, e.g. leftArm, rightElbow, leftKnee.",
+  { ...actor, pose: choice(poses), joints: obj },
+  ["actor", "pose"],
+);
+tool(
+  "actor_animate",
+  "Set start, end, intermediate XYZ path or facing angles.",
+  {
+    ...actor,
+    pos: vec,
+    end: vec,
+    path: { ...arr, items: vec },
+    yaw: num,
+    endYaw: num,
+  },
+  ["actor"],
+);
+tool(
+  "face_keyframe",
+  "Add or replace an Actor expression at a normalized shot time. Values from -1 to 1 override the preset.",
+  {
+    ...actor,
+    at: num,
+    mood: choice(Object.keys(moods)),
+    values: {
+      type: "object",
+      properties: Object.fromEntries(controls.map((k) => [k, num])),
+      additionalProperties: false,
+    },
+  },
+  ["actor", "at", "mood"],
+);
+tool("camera_create", "Set camera endpoints, look targets, roll and easing.", {
+  ...shot,
+  from: vec,
+  to: vec,
+  aim: vec,
+  endAim: vec,
+  roll: num,
+  ease: choice(["Linear", "Smooth", "Hold"]),
+});
+tool(
+  "camera_set_lens",
+  "Set millimeters, f-stop, radial distortion and vignette.",
+  { ...shot, lens: num, endLens: num, stop: num, dist: num, vig: num },
+);
+tool(
+  "camera_rack_focus",
+  "Set start and end focus distance in meters.",
+  { ...shot, focus: num, endFocus: num },
+  ["focus", "endFocus"],
+);
+tool(
+  "camera_follow_actor",
+  "Follow subject displacement. Use enabled=false to unlock.",
+  { ...actor, enabled: bool },
+  ["actor"],
+);
+tool("lighting_set", "Set environment and key light.", {
+  ...shot,
+  keyPower: num,
+  fillPower: num,
+  light: choice(["Daylight", "Sunset", "Moonlight"]),
+  set: choice(["Studio", "Canyon", "Plate"]),
+});
+tool(
+  "annotation_read",
+  "Read normalized pen, arrow, mask and path annotations.",
+  shot,
+  [],
+  true,
+);
+tool(
+  "motion_path_apply",
+  "Apply 3D intermediate points or reuse an existing drawn Path annotation by mark index.",
+  { ...actor, path: { ...arr, items: vec }, mark: int },
+  ["actor"],
+);
+tool(
+  "dialogue_add",
+  "Synthesize and embed a voice, attach to a character and optionally fit shot to line. Seconds relative to shot.",
+  { ...audio, text: str, voice: str, rate: num, fit: bool },
+  ["actor", "text"],
+);
+tool(
+  "sound_place",
+  "Place a prerecorded audio data URI or synthesized spatial cue. Negative actor index is unnecessary. Use xyz or actor.",
+  { ...audio, kind: choice(presets), track: choice(tracks), interval: num },
+  ["kind"],
+);
+tool(
+  "music_add",
+  "Add a Score, Drone or embedded File with fades, sidechain ducking and gain/pan keyframes.",
+  { ...audio, kind: choice(["Score", "Drone", "File"]) },
+);
+tool(
+  "effect_add",
+  "Add a timed VFX layer at normalized screen x,y. Amount 0 to 2.",
+  { ...shot, ...time, kind: choice(effects), x: num, y: num, amount: num },
+  ["kind"],
+);
+tool(
+  "timeline_edit",
+  "Update shot fields, reorder to index or remove. Supply arrays to replace complete audio, fx, items or marks.",
+  { ...shot, settings: obj, moveTo: int, remove: bool },
+);
+tool(
+  "continuity_check",
+  "Inspect framing and camera-axis crossings.",
+  {},
+  [],
+  true,
+);
+for (let [k, d] of Object.entries({
+  frame_render: "Render and return a still at absolute seconds.",
+  animatic_export: "Render synchronized H.264/AAC MP4.",
+  ai_reference_export:
+    "Save structured model references and clean/marked images.",
+  stems_export: "Export mix and five stereo WAV tracks.",
+}))
+  tool(
+    k,
+    d,
+    k === "frame_render"
+      ? { seconds: num, width: int, marked: bool, depth: bool }
+      : k === "animatic_export"
+        ? { width: int, marked: bool }
+        : {},
+  );
+function compact(v) {
+  return JSON.parse(
+    JSON.stringify(v, (k, x) =>
+      typeof x === "string" && x.startsWith("data:")
+        ? "[embedded " + x.length + " characters]"
+        : x,
+    ),
+  );
+}
+async function call(name, args) {
+  await ensure();
+  let spec = specs.find((t) => t.name === name);
+  if (!spec) throw Error("Unknown tool");
+  for (let k of spec.inputSchema.required)
+    if (args[k] == null) throw Error("Required: " + k);
+  for (let k in args)
+    if (!Object.hasOwn(spec.inputSchema.properties, k))
+      throw Error("Unexpected " + k);
+  let { project: p, revision } = await api("live");
+  let { shot = 0, actor, revision: expected, ...fields } = args;
+  if (expected != null && expected !== revision)
+    throw Error("Stale revision. Call project_read.");
+  if (name === "project_read")
+    return {
+      revision,
+      url: url + "/?live",
+      project: args.includeMedia ? p : compact(p),
+    };
+  if (
+    name.endsWith("_export") ||
+    name === "frame_render" ||
+    name === "continuity_check"
+  )
+    return api("render", { ...fields, task: name });
+  let s = p.shots[shot],
+    o = s?.items[actor];
+  if (name === "annotation_read") return { revision, marks: s.marks };
+  if (name === "project_create") {
+    p = fields.project || {
+      ...clone(demo),
+      name: fields.name || "Untitled",
+      shots: [
+        {
+          ...clone(demo.shots[0]),
+          items: [],
+          name: "Opening",
+          prompt: "",
+          set: "Studio",
+        },
+      ],
+    };
+  } else if (name === "scene_create") {
+    let base = clone(p.shots[args.shot ?? p.shots.length - 1]);
+    p.shots.push({
+      ...base,
+      marks: [],
+      audio: [],
+      fx: [],
+      name: fields.name || "New shot",
+      ...fields.settings,
+    });
+  } else if (name === "actor_add") {
+    let { type = "Actor", pos = [0, 0, 0], ...other } = fields;
+    s.items.push({ ...item(type), pos, end: [...pos], ...other });
+    actor = s.items.length - 1;
+  } else if (name === "actor_animate" || name === "actor_set_pose") {
+    if (name === "actor_set_pose" && o?.type !== "Actor")
+      throw Error("Choose an Actor");
+    Object.assign(o, fields);
+  } else if (name === "face_keyframe") {
+    if (o?.type !== "Actor") throw Error("Choose an Actor");
+    o.keys = [...(o.keys || []).filter((k) => k.at !== fields.at), fields].sort(
+      (a, b) => a.at - b.at,
+    );
+  } else if (name === "camera_follow_actor") {
+    if (fields.enabled === false) delete s.follow;
+    else s.follow = actor;
+  } else if (name.startsWith("camera_") || name === "lighting_set") {
+    if (fields.lens != null && fields.endLens == null)
+      fields.endLens = fields.lens;
+    Object.assign(s, fields);
+  } else if (name === "motion_path_apply") {
+    if (fields.mark != null) {
+      let m = s.marks[fields.mark],
+        a = s.items[m.object];
+      if (m.tool !== "Path" || !a)
+        throw Error("Choose a path with a source actor");
+      Object.assign(o, clone({ pos: a.pos, path: a.path, end: a.end }));
+    } else {
+      if (!fields.path) throw Error("Provide path or mark");
+      o.path = fields.path;
+    }
+  } else if (name === "effect_add")
+    (s.fx ??= []).push({
+      start: 0,
+      duration: s.duration,
+      x: 0.5,
+      y: 0.5,
+      amount: 1,
+      ...fields,
+    });
+  else if (["music_add", "sound_place", "dialogue_add"].includes(name)) {
+    let track =
+        name === "music_add"
+          ? "Music"
+          : name === "dialogue_add"
+            ? "Dialogue"
+            : fields.track || "Effects",
+      c = { ...cue(track, 0, s.duration), ...fields, actor: actor ?? -1 };
+    if (name === "dialogue_add") {
+      if (!o) throw Error("Choose a source actor");
+      Object.assign(
+        c,
+        await api("voice", {
+          text: fields.text,
+          voice: fields.voice,
+          rate: fields.rate,
+        }),
+      );
+      if (fields.fit !== false)
+        s.duration = Math.max(s.duration, c.start + c.duration + 0.2);
+    }
+    if (c.source && name !== "dialogue_add") c.kind = "File";
+    (s.audio ??= []).push(c);
+  } else if (name === "timeline_edit") {
+    if (!s) throw Error("Unknown shot");
+    Object.assign(s, fields.settings || {});
+    if (fields.remove) p.shots.splice(shot, 1);
+    else if (fields.moveTo != null)
+      p.shots.splice(fields.moveTo, 0, p.shots.splice(shot, 1)[0]);
+  }
+  validate(p);
+  let result = await api("live", { project: p, revision });
+  return {
+    ...result,
+    actor,
+    shots: p.shots.length,
+    seconds: total(p),
+    url: url + "/?live",
+  };
+}
+const srv = new Server(
+  { name: "shotline", version: "2.0.0" },
+  { capabilities: { tools: {} } },
+);
+srv.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: specs }));
+srv.setRequestHandler(CallToolRequestSchema, async (r) => {
+  try {
+    let result = await call(r.params.name, r.params.arguments || {}),
+      content = [{ type: "text", text: JSON.stringify(result) }];
+    if (r.params.name === "frame_render")
+      content.push({
+        type: "image",
+        mimeType: "image/png",
+        data: readFileSync(result.output.files[0]).toString("base64"),
+      });
+    return { content };
+  } catch (e) {
+    return { isError: true, content: [{ type: "text", text: e.message }] };
+  }
+});
+await srv.connect(new StdioServerTransport());

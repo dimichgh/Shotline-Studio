@@ -1,3 +1,15 @@
+import * as audio from "./sound.js";
+import { composite } from "./effects.js";
+import {
+  moods,
+  controls,
+  poses,
+  effects,
+  tracks,
+  cue,
+  presets,
+  faceAt,
+} from "./performance.js";
 import {
   demo,
   clone,
@@ -69,7 +81,113 @@ const db = await new Promise((resolve) => {
     resolve(null);
   }
 });
-if (db && !location.search.includes("cli"))
+const live =
+  location.hostname === "127.0.0.1" &&
+  new URLSearchParams(location.search).has("live");
+let revision = 0,
+  dirty = 0,
+  sending = false,
+  conflict = false;
+async function request(path, data) {
+  let r = await fetch(
+    "/api/" + path,
+    data
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        }
+      : {},
+  );
+  let body = await r.json();
+  if (!r.ok) throw Error(body.error);
+  return body;
+}
+function status() {
+  if (live) $("saved").textContent = "Live · r" + revision;
+}
+async function push() {
+  dirty++;
+  if (sending || conflict) return;
+  sending = true;
+  try {
+    while (dirty) {
+      let n = dirty;
+      $("saved").textContent = "Syncing…";
+      let response = await request("live", { revision, project: p });
+      revision = response.revision;
+      dirty -= n;
+      status();
+    }
+  } catch (e) {
+    conflict = true;
+    $("saved").textContent = "Sync paused";
+    modal(
+      "Live edit conflict",
+      "<p>" +
+        esc(e.message) +
+        " Your changes remain in this window. Save them before reloading the shared copy.</p>" +
+        button("backup", "Download my edits", "wide outline") +
+        button("reload", "Reload shared project", "primary wide"),
+    );
+    on("backup", () => download(p.name + ".json", json(p)));
+    on("reload", () => location.reload());
+  } finally {
+    sending = false;
+  }
+}
+async function pull() {
+  if (
+    !live ||
+    conflict ||
+    dirty ||
+    busy ||
+    playing ||
+    dialog.open ||
+    ["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement.tagName)
+  )
+    return;
+  let before = revision;
+  try {
+    let info = await request("info");
+    if (info.revision === revision) {
+      status();
+      return;
+    }
+    let state = await request("live"),
+      project = validate(state.project);
+    await preload(project);
+    if (
+      revision !== before ||
+      dirty ||
+      busy ||
+      playing ||
+      dialog.open ||
+      ink.hasPointerCapture?.(1)
+    )
+      return;
+    p = project;
+    revision = state.revision;
+    history = [];
+    future = [];
+    refresh();
+    status();
+  } catch {
+    $("saved").textContent = "Reconnecting…";
+  }
+}
+if (live) {
+  let state = await request("live");
+  revision = state.revision;
+  p = validate(state.project);
+  status();
+} else if (!location.search.includes("cli")) {
+  try {
+    p = validate(await (await fetch("./beacon.json")).json());
+  } catch {}
+}
+
+if (!live && db && !location.search.includes("cli"))
   await new Promise((ok) => {
     let r = db.transaction("edits").objectStore("edits").get("project");
     r.onsuccess = () => {
@@ -81,6 +199,10 @@ if (db && !location.search.includes("cli"))
     r.onerror = ok;
   });
 function save() {
+  if (live) {
+    push();
+    return;
+  }
   if (!db || location.search.includes("cli")) return;
   $("saved").textContent = "Saving…";
   let r = db
@@ -124,6 +246,7 @@ function undo(a, b) {
 on("undo", () => undo(history, future));
 on("redo", () => undo(future, history));
 async function preload(pr) {
+  await audio.prepare(pr);
   await Promise.all(
     pr.shots
       .filter((s) => s.plate)
@@ -192,6 +315,7 @@ function frame(canvas, s, f, w, plan = false, marks = false) {
     );
   }
   c.drawImage(render(s, f, p, w, h, plan), 0, 0);
+  if (!plan) composite(c, s, f);
   if (marks) strokes(c, s.marks);
   return canvas;
 }
@@ -309,6 +433,8 @@ function timeline() {
         (v) => (v * $("zoom").value * innerWidth) / len >= 70,
       ) || 7200;
   $("timeline").style.width = 100 * $("zoom").value + "%";
+  $("lane").textContent = lane === "Audio" ? "Picture" : "Audio";
+  $("timeline").classList.toggle("audio", lane === "Audio");
   $("details").textContent = tc(len) + "  ·  " + p.fps + " fps  ·  " + p.aspect;
   $("timeline").innerHTML =
     '<div id="ruler" style="--tick:' +
@@ -366,7 +492,9 @@ function timeline() {
           "s</div>",
       )
       .join("") +
-    '</div><div id="head"></div>';
+    "</div>" +
+    (lane === "Audio" ? lanes() : "") +
+    '<div id="head"></div>';
   icons();
 }
 function refresh() {
@@ -427,6 +555,17 @@ function seek(sec) {
 }
 $("timeline").onpointerdown = (e) => {
   pause();
+  let target = e.target.closest("[data-clip]");
+  if (target) {
+    trackIndex = +target.dataset.clip;
+    tab = "Sound";
+    let n = +target.dataset.shot;
+    select(
+      n,
+      Math.min(1, p.shots[n].audio[trackIndex].start / p.shots[n].duration),
+    );
+    return;
+  }
   let el = $("timeline");
   el.setPointerCapture(e.pointerId);
   let move = (e) =>
@@ -444,6 +583,7 @@ $("timeline").onpointerdown = (e) => {
 function pause() {
   if (!playing && $("play").children.length) return;
   playing = false;
+  audio.stop();
   $("play").innerHTML = ic("play");
   $("play").title = "Play (Space)";
   icons();
@@ -457,12 +597,13 @@ on("play", () => {
   playing = true;
   $("play").innerHTML = ic("pause");
   icons();
-  let base = performance.now() - (now() >= total(p) ? 0 : now() * 1000);
+  let offset = now() >= total(p) ? 0 : now();
+  let base = audio.listen(p, offset) - offset * 1000;
   function step() {
     if (!playing) return;
     let sec = (performance.now() - base) / 1000;
     if (sec >= total(p)) {
-      if (loop) (base = performance.now()), (sec = 0);
+      if (loop) (base = audio.listen(p, 0)), (sec = 0);
       else pause();
     }
     seek(sec);
@@ -488,6 +629,8 @@ on("add", () =>
   change(() => {
     let s = clone(shot());
     s.name = "New shot";
+    s.audio = [];
+    s.fx = [];
     s.from = clone(s.to);
     s.aim = clone(s.endAim);
     s.focus = s.endFocus;
@@ -495,6 +638,12 @@ on("add", () =>
     s.marks = [];
     s.prompt = "";
     s.items.forEach((o) => {
+      if (o.keys?.length) {
+        o.face = faceAt(o, 1);
+        o.keys = [];
+        o.mood = "Neutral";
+      }
+      if (o.endYaw != null) o.yaw = o.endYaw;
       o.pos = clone(o.end);
       o.path = [];
     });
@@ -541,6 +690,34 @@ on("split", () => {
     ])
       cut(a, b, k, l, q);
     a.items.forEach((o, j) => cut(o, b.items[j], "pos", "end", t));
+    let splitTime = a.duration * t;
+    b.audio = (b.audio || [])
+      .filter((c) => c.start >= splitTime)
+      .map((c) => ({ ...c, start: c.start - splitTime }));
+    a.audio = (a.audio || []).filter((c) => c.start < splitTime);
+    b.fx = (b.fx || [])
+      .filter((c) => c.start + c.duration > splitTime)
+      .map((c) => ({
+        ...c,
+        start: Math.max(0, c.start - splitTime),
+        duration: c.duration - Math.max(0, splitTime - c.start),
+      }));
+    for (let [j, o] of a.items.entries())
+      if (o.keys?.length) {
+        let values = faceAt(o, t),
+          other = b.items[j];
+        other.face = values;
+        other.mood = "Neutral";
+        other.keys = other.keys
+          .filter((k) => k.at > t)
+          .map((k) => ({ ...k, at: (k.at - t) / (1 - t) }));
+        o.keys = [
+          ...o.keys
+            .filter((k) => k.at < t)
+            .map((k) => ({ ...k, at: k.at / t })),
+          { at: 1, values },
+        ];
+      }
     b.duration *= 1 - t;
     a.duration *= t;
     b.name += " B";
@@ -605,11 +782,506 @@ function vec(o, k, label) {
     "</div>"
   );
 }
-function panel() {
-  tabs("tabs", [["Camera"], ["Scene"], ["Direction"]], tab, (x) => {
-    tab = x;
-    panel();
+let lane = "Picture",
+  trackIndex = 0,
+  fxIndex = 0,
+  faceIndex = -1;
+function selectBox(id, options, selected, callback) {
+  binds.push(() => ($(id).onchange = (e) => callback(e.target.value)));
+  return (
+    '<select class="wide" id="' +
+    id +
+    '">' +
+    options
+      .map(
+        ([v, n]) =>
+          '<option value="' +
+          esc(v) +
+          '" ' +
+          (v === selected ? "selected" : "") +
+          ">" +
+          esc(n) +
+          "</option>",
+      )
+      .join("") +
+    "</select>"
+  );
+}
+function control(label, value, min, max, step, commit) {
+  let id = "slider" + binds.length;
+  binds.push(() => {
+    let el = $(id);
+    el.oninput = () => ($(id + "out").textContent = el.value);
+    el.onchange = () => change(() => commit(+el.value));
   });
+  return (
+    '<label class="slider">' +
+    label +
+    '<input id="' +
+    id +
+    '" type="range" min="' +
+    min +
+    '" max="' +
+    max +
+    '" step="' +
+    step +
+    '" value="' +
+    value +
+    '"><output id="' +
+    id +
+    'out">' +
+    (+value).toFixed(2) +
+    "</output></label>"
+  );
+}
+function actPanel(s) {
+  let cast = s.items
+    .map((o, n) => [n, (o.name || o.type) + " " + (n + 1)])
+    .filter(([n]) => s.items[n].type === "Actor");
+  if (!cast.length) {
+    binds.push(() =>
+      on("addActor", () =>
+        change(() => {
+          idx = s.items.length;
+          s.items.push(item("Actor"));
+        }),
+      ),
+    );
+    return (
+      title("Facial performance", "smile") +
+      "<p>Add an unhelmeted Actor for facial keyframes, gaze and body poses.</p>" +
+      button("addActor", "Add actor", "primary wide")
+    );
+  }
+  if (s.items[idx]?.type !== "Actor") idx = cast[0][0];
+  let o = s.items[idx],
+    key = o.keys?.[faceIndex],
+    target = key || o,
+    values = (key ? key.values : o.face) || {};
+  if (!key) faceIndex = -1;
+  let h =
+    title("Performance", "drama") +
+    selectBox("cast", cast, idx, (v) => {
+      idx = +v;
+      faceIndex = -1;
+      panel();
+    }) +
+    selectBox(
+      "pose",
+      poses.map((x) => [x, x]),
+      o.pose || "Idle",
+      (v) => change(() => (o.pose = v)),
+    );
+  h +=
+    button("portrait", "Frame face", "outline wide") +
+    "<hr>" +
+    title("Expression", "smile");
+  h += selectBox(
+    "keys",
+    [
+      [-1, "Opening expression"],
+      ...(o.keys || []).map((k, n) => [
+        n,
+        tc(k.at * s.duration) + " · " + k.mood,
+      ]),
+    ],
+    faceIndex,
+    (n) => {
+      faceIndex = +n;
+      t = o.keys?.[faceIndex]?.at ?? 0;
+      panel();
+      paint();
+    },
+  );
+  h += selectBox(
+    "mood",
+    Object.keys(moods).map((x) => [x, x]),
+    target.mood || "Neutral",
+    (v) =>
+      change(() => {
+        target.mood = v;
+        if (key) key.values = {};
+        else o.face = {};
+      }),
+  );
+  h +=
+    button("key", "Set key at playhead", "primary wide") +
+    (key ? button("delKey", "Remove key", "wide") : "");
+  binds.push(() => {
+    on("portrait", () =>
+      change(() => {
+        let a = (o.yaw * Math.PI) / 180,
+          dir = [Math.sin(a), 0, Math.cos(a)],
+          center = o.pos.map((x, n) => x + (n === 1 ? 1.634 * o.scale : 0));
+        s.aim = center;
+        s.endAim = [...center];
+        s.from = center.map((x, n) => x + dir[n] * 1.3 * o.scale);
+        s.to = [...s.from];
+        s.focus = s.endFocus = 1.205 * o.scale;
+        s.lens = s.endLens = Math.min(
+          120,
+          (p.sensor * 1.3) / (0.38 * ratio(p)),
+        );
+        s.follow = idx;
+        t = 0;
+      }),
+    );
+    on("key", () =>
+      change(() => {
+        let at = Math.round(t * 100000) / 100000,
+          k = { at, mood: target.mood || "Neutral", values: clone(values) };
+        o.keys = [...(o.keys || []).filter((v) => v.at !== at), k].sort(
+          (a, b) => a.at - b.at,
+        );
+        faceIndex = o.keys.indexOf(k);
+      }),
+    );
+    if (key)
+      on("delKey", () =>
+        change(() => {
+          o.keys.splice(faceIndex, 1);
+          faceIndex = -1;
+        }),
+      );
+  });
+  h += title("Face controls", "scan-face");
+  for (let k of controls)
+    h += control(
+      k,
+      values[k] ?? moods[target.mood || "Neutral"][k] ?? 0,
+      [
+        "smile",
+        "brow",
+        "inner",
+        "asym",
+        "lookX",
+        "lookY",
+        "tilt",
+        "turn",
+        "nod",
+        "sneer",
+      ].includes(k)
+        ? -1
+        : 0,
+      1,
+      0.01,
+      (v) => {
+        if (key) (key.values ??= {})[k] = v;
+        else (o.face ??= {})[k] = v;
+      },
+    );
+  h += title("Joint offsets · °", "person-standing");
+  for (let side of ["left", "right"])
+    for (let part of ["Arm", "Elbow", "Leg", "Knee"]) {
+      let k = side + part;
+      h += control(
+        k,
+        o.joints?.[k] || 0,
+        -180,
+        180,
+        1,
+        (v) => ((o.joints ??= {})[k] = v),
+      );
+    }
+  return h;
+}
+function soundPanel(s) {
+  let clips = s.audio || [],
+    h = title("Add audio", "audio-lines");
+  h +=
+    '<div class="actions">' +
+    [
+      "Score",
+      "Wind",
+      "Footsteps",
+      "Impact",
+      "Thunder",
+      "Chime",
+      "Whoosh",
+      "Drone",
+    ]
+      .map((kind) => button("s" + kind, kind, "pill"))
+      .join("") +
+    "</div>" +
+    button("importSound", "Import audio file", "wide outline") +
+    button(
+      "voice",
+      live ? "Generate dialogue" : "Add recorded dialogue",
+      "wide primary",
+    );
+  function add(c) {
+    change(() => {
+      trackIndex = clips.length;
+      (s.audio ??= []).push(c);
+      lane = "Audio";
+    });
+  }
+  function fileInput(track) {
+    pick("audio/*", async (f) => {
+      let reader = new FileReader(),
+        data = await new Promise((ok, fail) => {
+          reader.onload = () => ok(reader.result);
+          reader.onerror = fail;
+          reader.readAsDataURL(f);
+        });
+      let duration = await audio.measure(data);
+      add({
+        ...cue(track, t * s.duration, duration),
+        actor: track === "Dialogue" && s.items[idx] ? idx : -1,
+        kind: "File",
+        source: data,
+        text: f.name,
+      });
+    });
+  }
+  binds.push(() => {
+    for (let kind of presets.filter((x) => !["Voice", "File"].includes(x)))
+      on("s" + kind, () => {
+        let track = ["Score", "Drone"].includes(kind)
+          ? "Music"
+          : kind === "Wind"
+            ? "Ambience"
+            : kind === "Footsteps"
+              ? "Foley"
+              : "Effects";
+        add({
+          ...cue(track, t * s.duration, Math.max(0.1, (1 - t) * s.duration)),
+          kind,
+          actor: kind === "Footsteps" && s.items[idx] ? idx : -1,
+        });
+      });
+    on("importSound", () => fileInput("Effects"));
+    on("voice", () => {
+      if (!live) return fileInput("Dialogue");
+      modal(
+        "Generate dialogue",
+        '<textarea id="line" rows="4" placeholder="Enter dialogue"></textarea><label class="row">System voice<input id="speaker" placeholder="Default"></label><label class="row">Words per minute<input type="number" id="wpm" value="162"></label><p>The selected subject drives the voice position. The shot extends to fit the line.</p>' +
+          button("speak", "Generate & insert", "primary wide") +
+          '<p id="voiceError"></p>',
+      );
+      on("speak", async () => {
+        try {
+          $("speak").disabled = true;
+          let v = await request("voice", {
+            text: $("line").value,
+            voice: $("speaker").value,
+            rate: +$("wpm").value,
+          });
+          await audio.measure(v.source);
+          let c = {
+            ...cue("Dialogue", t * s.duration),
+            actor: s.items[idx] ? idx : -1,
+            ...v,
+          };
+          dialog.close();
+          change(() => {
+            trackIndex = clips.length;
+            (s.audio ??= []).push(c);
+            s.duration = Math.max(s.duration, c.start + c.duration + 0.2);
+            lane = "Audio";
+          });
+        } catch (e) {
+          $("voiceError").textContent = e.message;
+          $("speak").disabled = false;
+        }
+      });
+    });
+  });
+  if (!live)
+    h +=
+      "<p>Use the local live studio for text-to-speech. Uploaded recordings also drive the mouth.</p>";
+  if (!clips.length) return h;
+  trackIndex = Math.min(trackIndex, clips.length - 1);
+  let c = clips[trackIndex];
+  h +=
+    "<hr>" +
+    title("Clip mixer", "sliders-horizontal") +
+    selectBox(
+      "audioClip",
+      clips.map((x, n) => [n, x.track + " · " + (x.text || x.kind)]),
+      trackIndex,
+      (n) => {
+        trackIndex = +n;
+        panel();
+      },
+    );
+  h +=
+    field(c, "track", "Track", tracks) +
+    field(c, "start", "Start · s") +
+    field(c, "duration", "Duration · s") +
+    selectBox(
+      "spatial",
+      [
+        [-1, "Stereo · manual"],
+        ...s.items.map((x, n) => [
+          n,
+          "Follow " + (x.name || x.type) + " " + (n + 1),
+        ]),
+      ],
+      c.actor ?? -1,
+      (v) =>
+        change(() => {
+          c.actor = +v;
+          delete c.xyz;
+        }),
+    );
+  for (let k of ["gain", "pan", "duck"])
+    h += control(
+      k,
+      c[k] ?? 0,
+      k === "pan" ? -1 : 0,
+      k === "gain" ? 2 : 1,
+      0.01,
+      (v) => (c[k] = v),
+    );
+  h +=
+    field(c, "fadeIn", "Fade in · s") +
+    field(c, "fadeOut", "Fade out · s") +
+    button("mute", c.mute ? "Unmute" : "Mute", "wide outline") +
+    button("auto", "Key gain & pan here", "wide outline");
+  h +=
+    (c.automation || [])
+      .map((a, n) =>
+        button(
+          "ak" + n,
+          a.at.toFixed(2) + " s · " + a.gain + " / " + a.pan + " ×",
+          "wide",
+        ),
+      )
+      .join("") + button("removeSound", "Remove clip", "wide");
+  binds.push(() => {
+    on("mute", () => change(() => (c.mute = !c.mute)));
+    on("removeSound", () => change(() => clips.splice(trackIndex, 1)));
+    on("auto", () =>
+      change(() => {
+        let at = t * s.duration - c.start;
+        if (at < 0 || at > c.duration)
+          throw Error("Move the playhead inside the clip.");
+        c.automation = [
+          ...(c.automation || []).filter((a) => a.at !== at),
+          { at, gain: c.gain, pan: c.pan },
+        ].sort((a, b) => a.at - b.at);
+      }),
+    );
+    (c.automation || []).forEach((a, n) =>
+      on("ak" + n, () => change(() => c.automation.splice(n, 1))),
+    );
+  });
+  return h;
+}
+function effectsPanel(s) {
+  let fx = s.fx || [],
+    h =
+      title("Add effect", "sparkles") +
+      '<div class="actions">' +
+      effects
+        .map((x) => button("fx" + effects.indexOf(x), x, "pill"))
+        .join("") +
+      "</div>";
+  binds.push(() =>
+    effects.forEach((kind, n) =>
+      on("fx" + n, () =>
+        change(() => {
+          fxIndex = fx.length;
+          (s.fx ??= []).push({
+            kind,
+            start: t * s.duration,
+            duration: Math.max(
+              0.1,
+              Math.min(
+                (1 - t) * s.duration,
+                ["Explosion", "Flash", "Lightning", "Shake"].includes(kind)
+                  ? 1
+                  : s.duration,
+              ),
+            ),
+            x: 0.5,
+            y: 0.5,
+            amount: 0.7,
+          });
+        }),
+      ),
+    ),
+  );
+  if (!fx.length) return h;
+  fxIndex = Math.min(fxIndex, fx.length - 1);
+  let x = fx[fxIndex];
+  h +=
+    "<hr>" +
+    title("Layers", "layers") +
+    selectBox(
+      "layers",
+      fx.map((a, n) => [n, n + 1 + " · " + a.kind]),
+      fxIndex,
+      (v) => {
+        fxIndex = +v;
+        panel();
+      },
+    );
+  h += field(x, "start", "Start · s") + field(x, "duration", "Duration · s");
+  for (let k of ["amount", "x", "y"])
+    h += control(k, x[k], 0, k === "amount" ? 2 : 1, 0.01, (v) => (x[k] = v));
+  binds.push(() => on("removeFx", () => change(() => fx.splice(fxIndex, 1))));
+  return (
+    h +
+    button("removeFx", "Remove layer", "wide outline") +
+    "<p>Position is normalized from the upper left. Weather, grain and shake cover the frame.</p>"
+  );
+}
+function lanes() {
+  let len = total(p);
+  return tracks
+    .map(
+      (name, n) =>
+        '<div class="soundLane lane' +
+        n +
+        '"><b>' +
+        name +
+        "</b><div>" +
+        p.shots
+          .map((s, j) =>
+            (s.audio || [])
+              .map((c, k) => {
+                if (c.track !== name) return "";
+                let at = start(p, j) + c.start;
+                return (
+                  '<button data-shot="' +
+                  j +
+                  '" data-clip="' +
+                  k +
+                  '" style="left:' +
+                  (at / len) * 100 +
+                  "%;width:" +
+                  (c.duration / len) * 100 +
+                  "%;opacity:" +
+                  (c.mute ? 0.35 : 1) +
+                  '">' +
+                  esc(c.text || c.kind) +
+                  "</button>"
+                );
+              })
+              .join(""),
+          )
+          .join("") +
+        "</div></div>",
+    )
+    .join("");
+}
+
+function panel() {
+  tabs(
+    "tabs",
+    [["Camera"], ["Scene"], ["Direction"], ["Acting"], ["Sound"], ["Effects"]],
+    tab,
+    (x) => {
+      tab = x;
+      lane = x === "Sound" ? "Audio" : "Picture";
+      timeline();
+      paint();
+      panel();
+      $("panel").scrollTop = 0;
+    },
+  );
   let s = shot(),
     o = s.items[idx];
   binds = [];
@@ -636,6 +1308,22 @@ function panel() {
       ) +
       "<hr>" +
       title("Camera motion", "move-3d") +
+      selectBox(
+        "followCam",
+        [
+          [-1, "Free camera"],
+          ...s.items.map((o, n) => [
+            n,
+            "Follow " + (o.name || o.type) + " " + (n + 1),
+          ]),
+        ],
+        s.follow ?? -1,
+        (v) =>
+          change(() => {
+            if (+v < 0) delete s.follow;
+            else s.follow = +v;
+          }),
+      ) +
       field(s, "ease", "Easing", ["Linear", "Smooth", "Hold"]) +
       vec(s, "from", "Start position · m") +
       vec(s, "to", "End position · m") +
@@ -652,6 +1340,15 @@ function panel() {
       title("Environment", "sun") +
       field(s, "set", "Set", ["Canyon", "Studio", "Plate"]) +
       field(s, "light", "Lighting", ["Sunset", "Daylight", "Moonlight"]) +
+      control(
+        "Key light",
+        s.keyPower ?? 1,
+        0,
+        3,
+        0.05,
+        (v) => (s.keyPower = v),
+      ) +
+      control("Fill", s.fillPower ?? 1, 0, 3, 0.05, (v) => (s.fillPower = v)) +
       button("plate", "Import background image", "outline wide") +
       "<hr>" +
       title("Cast & props", "box") +
@@ -701,6 +1398,9 @@ function panel() {
         .join("") +
       title("Framing check", "scan-eye") +
       '<p id="check"></p>';
+  if (tab === "Acting") html = actPanel(s);
+  if (tab === "Sound") html = soundPanel(s);
+  if (tab === "Effects") html = effectsPanel(s);
   $("panel").innerHTML = html;
   binds.forEach((fn) => fn());
   icons();
@@ -747,7 +1447,21 @@ function panel() {
       }),
     );
     if (o) {
-      on("remove", () => change(() => s.items.splice(idx, 1)));
+      on("remove", () =>
+        change(() => {
+          s.items.splice(idx, 1);
+          if (s.follow === idx) delete s.follow;
+          else if (s.follow > idx) s.follow--;
+          for (let c of s.audio || []) {
+            if (c.actor === idx) c.actor = -1;
+            else if (c.actor > idx) c.actor--;
+          }
+          for (let m of s.marks) {
+            if (m.object === idx) delete m.object;
+            else if (m.object > idx) m.object--;
+          }
+        }),
+      );
       on("path", () => {
         tool = "Path";
         drawing(true);
@@ -792,6 +1506,10 @@ function check(s) {
       if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > 1)
         set.add(s.items[n].type + " " + (n + 1) + " leaves frame.");
     });
+  }
+  for (let c of s.audio || []) {
+    if (start(p, p.shots.indexOf(s)) + c.start + c.duration > total(p) + 0.001)
+      set.add(c.track + " extends beyond the final frame.");
   }
   return [...set];
 }
@@ -985,8 +1703,9 @@ on("project", () => {
       '<hr><div class="actions">' +
       button("new", "New project") +
       button("load", "Open JSON") +
-      button("reset", "Load demo") +
-      "</div><p>Projects autosave in this browser. Export JSON to keep a portable copy. Undo restores the previous project.</p>",
+      button("beacon", "Beacon · sound demo") +
+      button("reset", "The Arrival") +
+      "</div><p>Projects autosave in the current studio. Export JSON to keep a portable copy. Undo restores the previous project.</p>",
   );
   binds.forEach((fn) => fn());
   ["name", "aspect", "fps", "sensor"].forEach(
@@ -1004,6 +1723,10 @@ on("project", () => {
       dialog.close();
     }),
   );
+  on("beacon", async () => {
+    await replace(await (await fetch("./beacon.json")).json());
+    dialog.close();
+  });
   on("reset", () => {
     change(() => {
       p = clone(demo);
@@ -1107,6 +1830,13 @@ on("agent", () => {
       "</div>",
   );
   $("data").value = JSON.stringify(p, null, 2);
+  let note = document.createElement("p");
+  note.textContent = live
+    ? "Shared local project · revision " +
+      revision +
+      ". MCP clients on this machine can read and edit this timeline."
+    : "Browser-local project. Export JSON to transfer it to the local MCP studio.";
+  $("modal").prepend(note);
   on("get", () => download(p.name + ".json", json(p)));
   for (let id of ["run", "validate"])
     on(id, async () => {
@@ -1138,6 +1868,16 @@ async function video(width = 1280, progress = () => {}, marks = false) {
       muxer = new Muxer({
         target,
         video: { codec: "avc", width, height },
+        ...(audio.hasAudio(p)
+          ? {
+              audio: {
+                codec: "aac",
+                sampleRate: audio.rate,
+                numberOfChannels: 2,
+              },
+              firstTimestampBehavior: "offset",
+            }
+          : {}),
         fastStart: "in-memory",
       }),
       err,
@@ -1153,6 +1893,11 @@ async function video(width = 1280, progress = () => {}, marks = false) {
       framerate: fps,
       latencyMode: "quality",
     });
+    if (audio.hasAudio(p)) {
+      if (!window.AudioEncoder)
+        throw Error("AAC unavailable. Use Chrome or the local render service.");
+      await audio.encodeAudio(p, muxer);
+    }
     let count = Math.round(total(p) * fps);
     for (let n = 0; n < count; n++) {
       if (err) throw err;
@@ -1198,10 +1943,16 @@ on("export", () => {
       button("png", "Current frame · PNG", "wide outline") +
       button("depth", "Depth map · PNG", "wide outline") +
       button("bundle", "AI reference pack · JSON", "wide outline") +
+      title("Audio · stereo WAV", "audio-lines") +
+      '<div class="actions">' +
+      ["Mix", ...tracks].map((k) => button("wave" + k, k, "pill")).join("") +
+      "</div>" +
       "<p>Includes first and last frames, clean and marked reference pairs, masks, paths, camera data, prompts and framing checks.</p>" +
       button("portable", "Editable project · JSON", "wide outline") +
       button("board", "Print storyboard / Save PDF", "wide outline"),
   );
+  for (let k of ["Mix", ...tracks])
+    on("wave" + k, () => download(p.name + "-" + k + ".wav", audio.wave(p, k)));
   on("depth", () => {
     let a = document.createElement("a");
     a.download = shot().name + "-depth.png";
@@ -1286,6 +2037,7 @@ document.onkeydown = (e) => {
   }
 };
 window.shotline = {
+  wave: (stem) => audio.wave(p, stem),
   depth: (sec, w) => {
     let [j, f] = locate(p, sec);
     return depth(p.shots[j], f, w);
@@ -1310,9 +2062,15 @@ window.shotline = {
   pack,
   video,
 };
+on("lane", () => {
+  lane = lane === "Picture" ? "Audio" : "Picture";
+  timeline();
+  paint();
+});
 pause();
 views();
 refresh();
+if (live) setInterval(pull, 1200);
 new ResizeObserver(() => {
   if (!busy) paint();
 }).observe($("monitor"));

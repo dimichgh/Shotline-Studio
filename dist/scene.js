@@ -1,3 +1,6 @@
+import { actor } from "./actor.js";
+import { position } from "./performance.js";
+import { speechLevel } from "./sound.js";
 import * as T from "./three.js";
 import { mergeGeometries } from "./utils.js";
 const V = T.Vector3,
@@ -13,7 +16,9 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 const sun = new T.DirectionalLight(0xffdfb4, 3.1),
   skyLight = new T.HemisphereLight(0xffebdf, 0xb17f81, 1.6);
-scene.add(sun, skyLight);
+const keyLight = new T.DirectionalLight(0xffe7d4, 2.1);
+keyLight.position.set(-3, 5, 5);
+scene.add(sun, skyLight, keyLight);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, {
@@ -214,15 +219,8 @@ function rebuild(items) {
     let g = group(scene);
     if (o.type === "Explorer") astronaut(g);
     else if (o.type === "Lander") ship(g);
-    else if (o.type === "Actor") {
-      ball(g, 0xeac39a, 0, 1.63, 0, 0.135, 0.18, 0.15);
-      ball(g, 0x354465, 0, 1.18, 0, 0.235, 0.35, 0.15);
-      for (let k of [-1, 1]) {
-        ball(g, 0x242738, 0.115 * k, 0.48, 0, 0.1, 0.49, 0.12);
-        ball(g, 0x354465, 0.266 * k, 1.08, 0, 0.08, 0.34, 0.095);
-      }
-    } else if (o.type === "Rock")
-      rock(g, 0x693936, 0, 0.32, 0, 0.95, 0.66, 0.75);
+    else if (o.type === "Actor") actor(g);
+    else if (o.type === "Rock") rock(g, 0x693936, 0, 0.32, 0, 0.95, 0.66, 0.75);
     else if (o.type === "Crate") {
       box(g, 0x585562, 0, 0.5, 0, 1, 1, 1);
       for (let k of [-1, 1])
@@ -238,7 +236,12 @@ const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 function camera(s, t, aspect, sensor) {
   let q = s.ease === "Smooth" ? t * t * (3 - 2 * t) : s.ease === "Hold" ? 0 : t;
   cam.position.fromArray(lerp(s.from, s.to, q));
-  cam.lookAt(...lerp(s.aim, s.endAim, q));
+  if (s.follow != null) {
+    let subject = s.items[s.follow],
+      delta = position(subject, t).map((x, j) => x - subject.pos[j]);
+    cam.position.add(new V(...delta));
+    cam.lookAt(...lerp(s.aim, s.endAim, q).map((x, j) => x + delta[j]));
+  } else cam.lookAt(...lerp(s.aim, s.endAim, q));
   cam.rotateZ((s.roll * Math.PI) / 180);
   cam.aspect = aspect;
   cam.fov =
@@ -268,6 +271,11 @@ export function render(s, t, p, w, h, plan = false, depthOnly = false) {
   let desert = s.set === "Canyon",
     night = s.light === "Moonlight",
     day = s.light === "Daylight";
+  keyLight.intensity = s.items.some((o) => o.type === "Actor")
+    ? night
+      ? 1
+      : 2.25
+    : 0;
   land.visible = desert;
   floor.material.color.set(desert ? 0xae6049 : 0x73747f);
   sky.visible = !plan && s.set !== "Plate";
@@ -277,6 +285,9 @@ export function render(s, t, p, w, h, plan = false, depthOnly = false) {
   sun.color.set(night ? 0x86bcff : day ? 0xfffaff : 0xffca84);
   skyLight.intensity = night ? 0.39 : 1.48;
   skyLight.color.set(night ? 0x83a9ff : day ? 0xe3efff : 0xffeee6);
+  sun.intensity *= s.keyPower ?? 1;
+  keyLight.intensity *= s.keyPower ?? 1;
+  skyLight.intensity *= s.fillPower ?? 1;
   sky.position.copy(cam.position);
   sky.material.uniforms.dir.value.set(0.105, 0.11, -1).normalize();
   sky.material.uniforms.tint.value.set(
@@ -294,7 +305,9 @@ export function render(s, t, p, w, h, plan = false, depthOnly = false) {
       f = t * (arr.length - 1),
       n = Math.min(arr.length - 2, Math.floor(f));
     g.position.fromArray(lerp(arr[n], arr[n + 1], f - n));
-    g.rotation.y = (o.yaw * Math.PI) / 180;
+    g.rotation.y =
+      ((o.yaw + ((o.endYaw ?? o.yaw) - o.yaw) * t) * Math.PI) / 180;
+    g.perform?.(o, t, t * s.duration, speechLevel(s, i, t * s.duration));
     g.scale.setScalar(o.scale);
     let walk = o.path.length || o.pos.some((v, j) => v !== o.end[j]);
     g.limbs?.forEach(({ arm, leg, k }) => {

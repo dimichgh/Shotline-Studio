@@ -749,3 +749,99 @@ section.big {
     gap: 2px;
   }
 }
+#tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex: none;
+}
+#tabs button {
+  padding: 6px 3px;
+}
+.slider {
+  display: grid;
+  grid-template-columns: 70px 1fr 38px;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #cbcbd5;
+  margin: 11px 0;
+  text-transform: capitalize;
+}
+.slider input {
+  width: 100%;
+  padding: 0;
+}
+.slider output {
+  text-align: right;
+  color: #cbbcff;
+  font: 12px monospace;
+}
+#lane {
+  font-size: 12px;
+  padding: 4px 10px;
+}
+.audio #clips,
+.audio #motions {
+  display: none;
+}
+.soundLane {
+  position: relative;
+  height: 22px;
+  margin: 1px 0;
+  background: #23242c;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.soundLane b {
+  position: absolute;
+  left: 5px;
+  top: 3px;
+  color: #dedeee;
+  font-size: 12px;
+  z-index: 1;
+  pointer-events: none;
+  text-shadow: 0 1px 4px #000;
+}
+.soundLane button {
+  position: absolute;
+  height: 100%;
+  justify-content: start;
+  overflow: hidden;
+  border-radius: 3px;
+  padding: 0 5px 0 76px;
+  font-size: 12px;
+  background: #4a426f;
+  color: white;
+}
+.lane1 button {
+  background: #285954;
+}
+.lane2 button {
+  background: #374e6b;
+}
+.lane3 button {
+  background: #805335;
+}
+.lane4 button {
+  background: #703e57;
+}
+.soundLane button:hover {
+  filter: brightness(1.35);
+}
+#panel .actions button {
+  min-width: 62px;
+}
+#panel .actions button.pill[id^="lens"] {
+  min-width: 0;
+}
+#saved {
+  white-space: nowrap;
+}
+#panel {
+  overscroll-behavior: contain;
+}
+@media (max-width: 740px) {
+  #details {
+    display: none;
+  }
+}

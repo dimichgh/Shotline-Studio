@@ -1,3 +1,4 @@
+import { verifyExtras } from "./performance.js";
 export const clone = structuredClone;
 export const item = (type, x = 0, z = 0, yaw = 0) => ({
   type,
@@ -222,5 +223,6 @@ export function validate(p) {
         );
     }
   }
+  verifyExtras(p);
   return p;
 }

@@ -1,0 +1,195 @@
+export const moods = {
+  Neutral: {},
+  Joy: { smile: 0.95, squint: 0.38, brow: 0.22, cheek: 0.85 },
+  Concern: { inner: 0.92, brow: -0.24, smile: -0.38 },
+  Anger: { inner: -0.95, brow: -0.36, squint: 0.46, smile: -0.45, flare: 1 },
+  Surprise: { brow: 0.94, wide: 0.86, jaw: 0.75, purse: 0.7 },
+  Sadness: { inner: 1, brow: -0.55, smile: -0.86, squint: 0.24 },
+  Fear: { inner: 0.65, wide: 0.85, brow: 0.44, jaw: 0.46, smile: -0.5 },
+  Suspicion: { asym: 0.92, squint: 0.5, lookX: 0.45, tilt: -0.25 },
+  Disgust: { squint: 0.48, flare: 1, smile: -0.54, asym: 0.52, jaw: 0.16 },
+};
+export const controls = [
+  "smile",
+  "jaw",
+  "purse",
+  "brow",
+  "inner",
+  "asym",
+  "squint",
+  "wide",
+  "blink",
+  "lookX",
+  "lookY",
+  "tilt",
+  "turn",
+  "nod",
+  "cheek",
+  "flare",
+  "winkL",
+  "winkR",
+  "sneer",
+  "lipPress",
+];
+export const poses = [
+  "Idle",
+  "Walk",
+  "Run",
+  "Point",
+  "Wave",
+  "Reach",
+  "Crouch",
+  "Hands up",
+];
+export const effects = [
+  "Embers",
+  "Rain",
+  "Snow",
+  "Smoke",
+  "Explosion",
+  "Lightning",
+  "Lens flare",
+  "Grain",
+  "Shake",
+  "Flash",
+];
+export const tracks = ["Dialogue", "Music", "Ambience", "Foley", "Effects"];
+export const presets = [
+  "Voice",
+  "Score",
+  "Drone",
+  "Wind",
+  "Footsteps",
+  "Impact",
+  "Whoosh",
+  "Thunder",
+  "Chime",
+  "File",
+];
+export function position(o, t) {
+  let arr = [o.pos, ...o.path, o.end],
+    f = t * (arr.length - 1),
+    n = Math.min(arr.length - 2, Math.floor(f));
+  return arr[n].map((x, j) => x + (arr[n + 1][j] - x) * (f - n));
+}
+export function faceAt(o, t) {
+  const get = (k) => ({ ...moods[k.mood || "Neutral"], ...k.values });
+  let keys = [{ at: 0, mood: o.mood, values: o.face }, ...(o.keys || [])].sort(
+      (a, b) => a.at - b.at,
+    ),
+    n = keys.findIndex((k) => k.at > t);
+  let a = keys[n < 0 ? keys.length - 1 : n - 1],
+    b = n < 0 ? a : keys[n],
+    u = a === b ? 0 : (t - a.at) / (b.at - a.at);
+  u = u * u * (3 - 2 * u);
+  let x = get(a),
+    y = get(b);
+  return Object.fromEntries(
+    controls.map((k) => [k, (x[k] || 0) * (1 - u) + (y[k] || 0) * u]),
+  );
+}
+export function cue(track, start = 0, duration = 2) {
+  return {
+    track,
+    start,
+    duration,
+    kind: ["Voice", "Score", "Wind", "Footsteps", "Impact"][
+      tracks.indexOf(track)
+    ],
+    gain: track === "Dialogue" ? 1 : 0.38,
+    pan: 0,
+    fadeIn: 0.025,
+    fadeOut: 0.12,
+    actor: -1,
+    duck: 0.6,
+    text: "",
+    automation: [],
+  };
+}
+export function verifyExtras(p) {
+  function ok(v, msg) {
+    if (!v) throw Error("Invalid " + msg);
+  }
+  const range = (x, a, b, k) => ok(Number.isFinite(x) && x >= a && x <= b, k);
+  for (let s of p.shots) {
+    for (let k of ["keyPower", "fillPower"])
+      if (s[k] != null) range(s[k], 0, 3, k);
+    for (let key of ["audio", "fx"]) ok(Array.isArray(s[key] ?? []), key);
+    for (let o of s.items) {
+      ok(!o.pose || poses.includes(o.pose), "pose");
+      ok(Array.isArray(o.keys ?? []), "facial keys");
+      for (let k of [
+        { at: 0, mood: o.mood, values: o.face },
+        ...(o.keys || []),
+      ]) {
+        range(k.at, 0, 1, "key time");
+        ok(!k.mood || Object.hasOwn(moods, k.mood), "expression");
+        for (let [n, v] of Object.entries(k.values || {})) {
+          ok(controls.includes(n), n);
+          range(v, -1, 1, n);
+        }
+      }
+      for (let [k, v] of Object.entries(o.joints || {})) {
+        ok(
+          [
+            "leftArm",
+            "rightArm",
+            "leftElbow",
+            "rightElbow",
+            "leftLeg",
+            "rightLeg",
+            "leftKnee",
+            "rightKnee",
+          ].includes(k),
+          "joint",
+        );
+        range(v, -180, 180, "joint angle");
+      }
+      if (o.endYaw != null) range(o.endYaw, -360, 360, "endYaw");
+    }
+    if (s.follow != null)
+      ok(Number.isInteger(s.follow) && s.items[s.follow], "follow index");
+    for (let c of [...(s.audio || []), ...(s.fx || [])]) {
+      range(c.start, 0, 600, "cue start");
+      range(c.duration, 0.001, 3600, "cue length");
+      if (c.offset != null) range(c.offset, 0, 3600, "offset");
+    }
+    for (let c of s.audio || []) {
+      ok(tracks.includes(c.track) && presets.includes(c.kind), "audio type");
+      range(c.gain, 0, 4, "gain");
+      range(c.pan, -1, 1, "pan");
+      for (let k of ["fadeIn", "fadeOut"]) range(c[k] ?? 0, 0, 3600, k);
+      range(c.duck ?? 0, 0, 1, "duck");
+      if (c.actor != null && c.actor !== -1)
+        ok(Number.isInteger(c.actor) && s.items[c.actor], "audio source");
+      if (c.xyz != null)
+        ok(
+          Array.isArray(c.xyz) &&
+            c.xyz.length === 3 &&
+            c.xyz.every(Number.isFinite),
+          "spatial audio",
+        );
+      if (c.interval != null) range(c.interval, 0.01, 60, "step interval");
+      if (c.text != null) ok(typeof c.text === "string", "clip text");
+      if (c.source)
+        ok(
+          typeof c.source === "string" &&
+            /^data:audio\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/.test(c.source),
+          "audio file",
+        );
+      if (["Voice", "File"].includes(c.kind))
+        ok(c.source, "voice or file audio data");
+      for (let a of c.automation || []) {
+        range(a.at, 0, 3600, "automation time");
+        range(a.gain, 0, 4, "automation gain");
+        range(a.pan, -1, 1, "automation pan");
+      }
+    }
+    for (let x of s.fx || []) {
+      ok(effects.includes(x.kind), "effect");
+      range(x.x, 0, 1, "effect x");
+      range(x.y, 0, 1, "effect y");
+      range(x.amount, 0, 2, "intensity");
+    }
+  }
+}

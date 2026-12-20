@@ -17,6 +17,18 @@ project.shots.forEach((s, i) => {
   }
   for (let key of ["first", "last", "mask", "depthStart", "depthEnd", "plate"])
     extract(s, key);
+  for (const [n, c] of (s.audio || []).entries())
+    if (c.source) {
+      let [, type, b64] = c.source.match(
+        /^data:audio\/([\w.+-]+);base64,(.*)$/,
+      );
+      let file = join(
+        dir,
+        "sound-" + n + "." + (type === "mpeg" ? "mp3" : type),
+      );
+      writeFileSync(join(out, file), Buffer.from(b64, "base64"));
+      c.source = file;
+    }
   s.references.forEach((r, j) => {
     for (let key of ["clean", "marked", "depth"])
       extract(r, key, "ref-" + j + "-");

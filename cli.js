@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { validate, demo } from "./dist/model.js";
 let [cmd = "help", input, output, width = "1280", sec = "0"] =
@@ -10,6 +10,7 @@ if (cmd === "demo") {
 }
 if (
   ![
+    "stems",
     "validate",
     "inspect",
     "pack",
@@ -20,7 +21,7 @@ if (
   ].includes(cmd)
 ) {
   console.log(
-    "node cli.js demo project.json | validate project.json | inspect project.json | pack project.json pack.json | render project.json film.mp4 [width] | frame/marked/depth project.json still.png [width] [seconds]",
+    "node cli.js demo project.json | validate project.json | inspect project.json | pack project.json pack.json | stems project.json directory | render project.json film.mp4 [width] | frame/marked/depth project.json still.png [width] [seconds]",
   );
   process.exit();
 }
@@ -66,33 +67,60 @@ try {
   await page.goto("http://127.0.0.1:" + server.address().port + "/?cli");
   await page.waitForFunction(() => !!window.shotline);
   await page.evaluate((q) => window.shotline.replace(q), project);
-  let data = await page.evaluate(
-    async ({ cmd, width, sec }) => {
-      let a = window.shotline;
-      if (cmd === "inspect") return a.inspect();
-      if (cmd === "pack") return a.pack();
-      if (cmd === "depth") return a.depth(+sec, +width);
-      if (cmd !== "render") return a.frame(+sec, cmd === "marked", +width);
-      let movie = await a.video(+width, (f) => {
-        if (Math.round(f * 100) % 10 === 0)
-          console.log("Render " + Math.round(f * 100) + "%");
-      });
-      return await new Promise((resolve) => {
-        let r = new FileReader();
-        r.onload = () => resolve(r.result);
-        r.readAsDataURL(movie);
-      });
-    },
-    { cmd, width, sec },
-  );
-  if (cmd === "inspect") console.log(JSON.stringify(data, null, 2));
-  else
-    writeFileSync(
-      output,
-      cmd === "pack"
-        ? JSON.stringify(data)
-        : Buffer.from(data.split(",")[1], "base64"),
+  if (cmd === "stems") {
+    mkdirSync(output, { recursive: true });
+    for (let stem of [
+      "Mix",
+      "Dialogue",
+      "Music",
+      "Ambience",
+      "Foley",
+      "Effects",
+    ]) {
+      let data = await page.evaluate(
+        (stem) =>
+          new Promise((resolve, reject) => {
+            let r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = reject;
+            r.readAsDataURL(window.shotline.wave(stem));
+          }),
+        stem,
+      );
+      writeFileSync(
+        output + "/" + stem + ".wav",
+        Buffer.from(data.split(",")[1], "base64"),
+      );
+    }
+  } else {
+    let data = await page.evaluate(
+      async ({ cmd, width, sec }) => {
+        let a = window.shotline;
+        if (cmd === "inspect") return a.inspect();
+        if (cmd === "pack") return a.pack();
+        if (cmd === "depth") return a.depth(+sec, +width);
+        if (cmd !== "render") return a.frame(+sec, cmd === "marked", +width);
+        let movie = await a.video(+width, (f) => {
+          if (Math.round(f * 100) % 10 === 0)
+            console.log("Render " + Math.round(f * 100) + "%");
+        });
+        return await new Promise((resolve) => {
+          let r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.readAsDataURL(movie);
+        });
+      },
+      { cmd, width, sec },
     );
+    if (cmd === "inspect") console.log(JSON.stringify(data, null, 2));
+    else
+      writeFileSync(
+        output,
+        cmd === "pack"
+          ? JSON.stringify(data)
+          : Buffer.from(data.split(",")[1], "base64"),
+      );
+  }
 } finally {
   await browser?.close();
   server.close();
