@@ -1378,6 +1378,8 @@
             "touches": 0,
             "slide": 0.25,
             "hold": 2,
+            "push": 0,
+            "frost": 1,
             "leave": 0,
             "turn": 90,
             "away": 3,

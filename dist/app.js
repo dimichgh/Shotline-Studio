@@ -1011,6 +1011,8 @@ function actPanel(s) {
       bump: "Real bump (0/1)",
       stare: "Stare · s",
       touches: "Touches",
+      push: "Push · s",
+      frost: "Frost (0/1)",
       press: "Face pressed · s",
       back: "Draw back (0/1)",
       palms: "Palms on glass (0/1)",
