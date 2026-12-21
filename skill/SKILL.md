@@ -71,6 +71,8 @@ registration.
     N new places along the glass toward `slide` (|slide| = how far), always at one distance, never crossing the body;
     `hold` = the search time, about 0.5 s per touch; `push` seconds of pushing (foot braced back, leaning in, twice);
     `spread` (no touches): the palms slide apart to both sides, out and a little down, to see whether the glass ends;
+    `glance` (s, with spread) lifts the eyes off the first hand in the pause toward `gaze` (degrees, + = actor's left),
+    at someone far beyond the glass, then on to the other hand;
     `frost` 0 = nothing ever shows on the glass. A held slow press reads as leaning on the glass, not as bumping into
     it. Seen head-on, palms on glass read as "hands up": put the camera 25-30 degrees to the side. Missing settings
     in older projects take their defaults (frost on, the rest off).

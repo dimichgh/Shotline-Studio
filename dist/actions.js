@@ -28,7 +28,9 @@ export const actions = {
   // bump 1: the step arrives at walking speed and rebounds (a real bump); stare: a pause looking at the
   // empty air; touches: the hands search the glass in that many new places (slide gives the direction and
   // how far); push: seconds leaning in with a braced foot; spread: without touches, the palms slide apart to
-  // both sides, that far each, to see whether the glass ends anywhere; frost 0: nothing ever shows on the glass.
+  // both sides, that far each, to see whether the glass ends anywhere; frost 0: nothing ever shows on the glass;
+  // glance: seconds of a look up from the hands, in the pause of a spread, toward gaze (degrees, + = the actor's
+  // left), at someone far beyond the glass.
   "Glass bump": {
     distance: 2,
     steps: 3,
@@ -45,6 +47,8 @@ export const actions = {
     hold: 2,
     push: 0,
     spread: 0,
+    glance: 0,
+    gaze: 0,
     frost: 1,
     leave: 0,
     turn: 90,
@@ -74,6 +78,8 @@ export const ranges = {
   touches: [0, 8, 1],
   push: [0, 4, 0.05],
   spread: [0, 0.8, 0.01],
+  glance: [0, 1.5, 0.05],
+  gaze: [-90, 90, 1],
   frost: [0, 1, 1],
   press: [0, 6, 0.05],
   back: [0, 1, 1],
@@ -996,10 +1002,28 @@ function blocking(o, t) {
         for (const k of [-1, 1]) hands[k] = { x: at.x[k], y: at.y, lift: 0, up: v, palm: smooth((v - 0.4) / 0.6) };
         if (a.spread > 0) {
           // the eyes follow one hand out, then the other; she leans in a little, arms wide on the glass
-          const l = lead0(a),
-            first = smooth(at.q / 0.35),
-            second = smooth((at.q - 0.5) / 0.4);
-          head = 0.55 * l * (first - 2 * second) * (1 - down);
+          const l = lead0(a);
+          if (a.glance > 0) {
+            // in the pause between the hands the head comes up off the first hand to gaze, holds, then goes on
+            // to the other hand: centred on the catch in the spread, 0.15 s to turn each way
+            const hold = max(0.01, a.hold),
+              gq = min(0.5, a.glance / hold),
+              g0 = 0.5 - gq / 2,
+              g1 = 0.5 + gq / 2,
+              tr = min(gq / 2, 0.15 / hold),
+              into = smooth((at.q - g0) / tr),
+              out = smooth((at.q - g1) / max(0.05, 0.95 - g1)),
+              h = 0.55 * l * smooth(at.q / max(0.05, g0)),
+              gz = (a.gaze * PI) / 180;
+            head = (h + (gz - h) * into) * (1 - out) + -0.55 * l * out;
+            const lift = 0.1 * into * (1 - out) * (1 - down);
+            if (lift) m.nod = (m.nod || 0) - lift;
+            head *= 1 - down;
+          } else {
+            const first = smooth(at.q / 0.35),
+              second = smooth((at.q - 0.5) / 0.4);
+            head = 0.55 * l * (first - 2 * second) * (1 - down);
+          }
           m.pitch += 0.02 * v;
         }
       }
