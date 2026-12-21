@@ -1,3 +1,4 @@
+import { validateCine } from "./cine.js";
 import { verifyExtras } from "./performance.js";
 export const clone = structuredClone;
 export const item = (type, x = 0, z = 0, yaw = 0) => ({
@@ -224,5 +225,36 @@ export function validate(p) {
     }
   }
   verifyExtras(p);
+  for (let s of p.shots) {
+    validateCine(s);
+    for (let a of s.takes || []) {
+      if (
+        typeof a.name !== "string" ||
+        !a.camera ||
+        Object.keys(a.camera).some(
+          (k) =>
+            ![
+              "from",
+              "to",
+              "aim",
+              "endAim",
+              "lens",
+              "endLens",
+              "focus",
+              "endFocus",
+              "roll",
+              "dist",
+              "vig",
+              "stop",
+              "ease",
+              "follow",
+              "cine",
+            ].includes(k),
+        )
+      )
+        throw Error("Invalid camera take");
+      validate({ ...p, shots: [{ ...s, ...a.camera, takes: undefined }] });
+    }
+  }
   return p;
 }

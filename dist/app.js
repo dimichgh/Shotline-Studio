@@ -1,6 +1,27 @@
+import {
+  actions,
+  limits,
+  assignAction,
+  duration as actionDuration,
+} from "./actions.js";
+import { lab } from "./lab.js";
+import { brief, sceneTime } from "./cine.js";
+import { geometryPass } from "./scene.js";
+import {
+  validateCine,
+  sample,
+  cameraData,
+  report,
+  applyLook,
+  frameAction,
+  compose,
+  opticsFor,
+} from "./cine.js";
+import { catalog, bodies, glass, moves, framing, stocks } from "./catalog.js";
 import * as audio from "./sound.js";
 import { composite } from "./effects.js";
 import {
+  actionAudio,
   moods,
   controls,
   poses,
@@ -9,6 +30,7 @@ import {
   cue,
   presets,
   faceAt,
+  position,
 } from "./performance.js";
 import {
   demo,
@@ -314,7 +336,47 @@ function frame(canvas, s, f, w, plan = false, marks = false) {
       im.height * k,
     );
   }
-  c.drawImage(render(s, f, p, w, h, plan), 0, 0);
+  const cine = s.cine || {},
+    readout = cine.readout ?? bodies[cine.body]?.readout ?? 0;
+  let samples =
+    plan || !cine.shutter
+      ? 1
+      : Math.max(1, Math.round(cine.motionSamples ?? 4));
+  let bands = plan || readout === 0 ? 1 : playing ? 2 : 6;
+  if (playing) samples = Math.min(samples, 2);
+  if (bands * samples === 1) c.drawImage(render(s, f, p, w, h, plan), 0, 0);
+  else {
+    const count = Math.max(samples, bands),
+      buffer = cv();
+    buffer.width = w;
+    buffer.height = h;
+    const target = buffer.getContext("2d");
+    // Accumulate time samples with a scanline-dependent exposure window.
+    const shutter = (cine.shutter || 0) / 360;
+    const extent = shutter + readout,
+      nt = count + (shutter > 0 && readout > 0 ? 2 : 0);
+    const weights = new Array(bands).fill(0);
+    for (let n = 0; n < nt; n++) {
+      const delta = ((n + 0.5) / nt - 0.5) * extent;
+      let texture = render(
+        s,
+        Math.max(0, Math.min(1, f + delta / (p.fps * s.duration))),
+        p,
+        w,
+        h,
+      );
+      for (let b = 0; b < bands; b++) {
+        let center = ((b + 0.5) / bands - 0.5) * readout,
+          d = Math.abs(delta - center);
+        if (d > Math.max(shutter * 0.5, (extent / nt) * 0.501)) continue;
+        let y = Math.floor((h * b) / bands),
+          rows = Math.floor((h * (b + 1)) / bands) - y;
+        target.globalAlpha = 1 / ++weights[b];
+        target.drawImage(texture, 0, y, w, rows, 0, y, w, rows);
+      }
+    }
+    c.drawImage(buffer, 0, 0);
+  }
   if (!plan) composite(c, s, f);
   if (marks) strokes(c, s.marks);
   return canvas;
@@ -474,19 +536,23 @@ function timeline() {
           (100 * s.duration) / len +
           '%">' +
           ic("diamond") +
-          (s.ease === "Hold"
-            ? "Locked"
-            : s.endFocus - s.focus > 3
-              ? "Rack focus"
-              : s.from[1] - s.to[1] > 1
-                ? "Crane down"
-                : Math.abs(s.from[0] - s.aim[0]) > 3
-                  ? "Tracking"
-                  : s.from.join() !== s.to.join()
-                    ? "Dolly"
-                    : s.lens !== s.endLens
-                      ? "Zoom"
-                      : "Static") +
+          (s.cine?.moves?.length
+            ? s.cine.moves.map((m) => esc(m.name)).join(" + ")
+            : s.cine?.keys?.length
+              ? "Bézier path"
+              : s.ease === "Hold"
+                ? "Locked"
+                : s.endFocus - s.focus > 3
+                  ? "Rack focus"
+                  : s.from[1] - s.to[1] > 1
+                    ? "Crane down"
+                    : Math.abs(s.from[0] - s.aim[0]) > 3
+                      ? "Tracking"
+                      : s.from.join() !== s.to.join()
+                        ? "Dolly"
+                        : s.lens !== s.endLens
+                          ? "Zoom"
+                          : "Static") +
           " · " +
           s.duration +
           "s</div>",
@@ -629,6 +695,25 @@ on("add", () =>
   change(() => {
     let s = clone(shot());
     s.name = "New shot";
+    if (s.cine) {
+      let end = sample(s, 1, ratio(p), p.sensor);
+      Object.assign(s, {
+        to: end.pos,
+        endAim: end.aim,
+        endLens: Math.min(300, Math.max(8, end.lens)),
+        endFocus: Math.max(0.1, Math.min(500, end.focus)),
+        roll: (((end.roll % 360) + 540) % 360) - 180,
+      });
+      for (let o of s.items) {
+        o.end = position(o, end.st);
+        if (o.endYaw != null) o.endYaw = o.yaw + (o.endYaw - o.yaw) * end.st;
+      }
+      s.cine.moves = [];
+      s.cine.keys = [];
+      s.cine.rig = "Tripod";
+      delete s.cine.freeze;
+      delete s.takes;
+    }
     s.audio = [];
     s.fx = [];
     s.from = clone(s.to);
@@ -644,6 +729,10 @@ on("add", () =>
         o.mood = "Neutral";
       }
       if (o.endYaw != null) o.yaw = o.endYaw;
+      if (o.action) {
+        if (!s.cine) o.end = position(o, 1);
+        delete o.action;
+      }
       o.pos = clone(o.end);
       o.path = [];
     });
@@ -670,6 +759,12 @@ on("split", () => {
   let a = shot();
   if (Math.min(t, 1 - t) * a.duration < 0.25)
     return toast("Choose a point at least ¼ second from either cut.");
+  if (a.cine?.moves?.length || a.cine?.keys?.length || a.cine?.freeze != null)
+    return toast(
+      "Split the base shot before adding a camera path or movement stack.",
+    );
+  if (a.items.some((o) => o.action))
+    return toast("Duplicate the action shot to create another camera angle.");
   if (a.items.some((o) => o.path.length))
     return toast("Clear motion paths before splitting.");
   change(() => {
@@ -744,6 +839,8 @@ function field(o, k, label, options) {
           o[k] = typeof v === "number" ? Number(x) : x;
           if (k === "lens" && o.endLens === v) o.endLens = o.lens;
           if (k === "focus" && o.endFocus === v) o.endFocus = o.focus;
+          if ((k === "focus" || k === "endFocus") && o.cine)
+            o.cine.focusMode = "Manual";
         })),
   );
   let attr = ' id="' + id + '" aria-label="' + label + '"';
@@ -870,8 +967,89 @@ function actPanel(s) {
       "pose",
       poses.map((x) => [x, x]),
       o.pose || "Idle",
-      (v) => change(() => (o.pose = v)),
+      (v) =>
+        change(() => {
+          delete o.action;
+          o.pose = v;
+        }),
     );
+  h +=
+    title("Body action", "activity") +
+    selectBox(
+      "bodyAction",
+      ["None", ...Object.keys(actions)].map((x) => [
+        x,
+        x === "None" ? "Pose and path" : x,
+      ]),
+      o.action?.kind || "None",
+      (kind) =>
+        change(() => {
+          assignAction(s, o, kind);
+          if (s.audio?.some((c) => c.actionCue && c.actor === idx))
+            actionAudio(s, idx);
+          t = 0;
+        }),
+    );
+  if (o.action) {
+    const a = o.action;
+    const labels = {
+      height: "Height · m",
+      distance: "Travel · m",
+      tread: "Tread · m",
+      rise: "Rise · m",
+      period: "Period · s",
+      finish: "Finish · s",
+      delay: "Start delay · s",
+      deploy: "Open at · s",
+      lane: "Lane",
+      steps: "Steps",
+      cycles: "Cycles",
+      count: "Count",
+    };
+    for (const k of Object.keys(actions[a.kind])) {
+      if (a.kind === "5 m platform" && k === "height") continue;
+      h += control(labels[k], a[k], ...limits(a.kind, k), (v) => {
+        a[k] = v;
+        s.duration = Math.max(s.duration, actionDuration(a));
+        if (s.audio?.some((c) => c.actionCue && c.actor === idx))
+          actionAudio(s, idx);
+      });
+    }
+    h +=
+      "<p>Action starts at the opening position and follows the actor’s facing. Choose Pose and path to restore blocking.</p>" +
+      button(
+        "fitAction",
+        "Fit shot · " + actionDuration(a).toFixed(2) + " s",
+        "outline wide",
+      ) +
+      button("frameAction", "Frame whole action", "outline wide") +
+      button("soundAction", "Sync action sounds", "outline wide") +
+      button(
+        "trackAction",
+        s.follow === idx ? "Stop following" : "Follow action",
+        "outline wide",
+      );
+    binds.push(() => {
+      on("frameAction", () => change(() => frameAction(s, p, idx)));
+      on("soundAction", () => change(() => actionAudio(s, idx)));
+      on("fitAction", () =>
+        change(() => {
+          s.duration = Math.max(
+            ...s.items
+              .filter((x) => x.action)
+              .map((x) => actionDuration(x.action)),
+          );
+          t = 0;
+        }),
+      );
+      on("trackAction", () =>
+        change(() => {
+          if (s.follow === idx) delete s.follow;
+          else s.follow = idx;
+        }),
+      );
+    });
+  }
   h +=
     button("portrait", "Frame face", "outline wide") +
     "<hr>" +
@@ -990,16 +1168,8 @@ function soundPanel(s) {
     h = title("Add audio", "audio-lines");
   h +=
     '<div class="actions">' +
-    [
-      "Score",
-      "Wind",
-      "Footsteps",
-      "Impact",
-      "Thunder",
-      "Chime",
-      "Whoosh",
-      "Drone",
-    ]
+    presets
+      .filter((x) => !["Voice", "File"].includes(x))
       .map((kind) => button("s" + kind, kind, "pill"))
       .join("") +
     "</div>" +
@@ -1288,6 +1458,22 @@ function panel() {
   let html = "";
   if (tab === "Camera")
     html =
+      button(
+        "openLab",
+        ic("aperture") + "Camera lab" + ic("sliders-horizontal"),
+        "wide",
+      ) +
+      '<div class="labSummary">' +
+      esc(
+        [
+          s.cine?.body || p.sensor + " mm gate",
+          s.cine?.glass || "Custom lens",
+          s.cine?.moves?.length ? s.cine.moves.length + " moves" : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ) +
+      "</div>" +
       title("Optics", "aperture") +
       field(s, "lens", "Lens · mm") +
       '<div class="actions">' +
@@ -1402,6 +1588,22 @@ function panel() {
   if (tab === "Sound") html = soundPanel(s);
   if (tab === "Effects") html = effectsPanel(s);
   $("panel").innerHTML = html;
+  if (tab === "Camera")
+    on("openLab", () =>
+      lab({
+        project: p,
+        index: i,
+        time: t,
+        frame,
+        modal,
+        download,
+        apply: (s, f) =>
+          change(() => {
+            p.shots[i] = s;
+            t = f;
+          }),
+      }),
+    );
   binds.forEach((fn) => fn());
   icons();
   if (tab === "Camera")
@@ -1450,6 +1652,14 @@ function panel() {
       on("remove", () =>
         change(() => {
           s.items.splice(idx, 1);
+          for (let config of [s, ...(s.takes || []).map((a) => a.camera)]) {
+            if (config.cine?.subject === idx) delete config.cine.subject;
+            else if (config.cine?.subject > idx) config.cine.subject--;
+            if (config !== s) {
+              if (config.follow === idx) delete config.follow;
+              else if (config.follow > idx) config.follow--;
+            }
+          }
           if (s.follow === idx) delete s.follow;
           else if (s.follow > idx) s.follow--;
           for (let c of s.audio || []) {
@@ -1481,7 +1691,10 @@ function panel() {
       on("mark" + n, () => change(() => s.marks.splice(n, 1))),
     );
     $("check").textContent =
-      check(s).join(" ") || "All object centers in frame at sampled times.";
+      [
+        ...check(s),
+        ...report(p)[i].warnings.map((w) => w.seconds + "s · " + w.detail),
+      ].join(" ") || "No warnings in the sampled frames.";
   }
 }
 function check(s) {
@@ -1616,7 +1829,11 @@ ink.onpointerdown = (e) => {
     picking = false;
     ink.style.cursor = "grab";
     let z = pickFocus(s, t, p, ...a);
-    if (z) change(() => (s.focus = s.endFocus = z));
+    if (z)
+      change(() => {
+        s.focus = s.endFocus = z;
+        if (s.cine) s.cine.focusMode = "Manual";
+      });
     else toast("No 3D surface at that point.");
     return;
   }
@@ -1658,6 +1875,7 @@ ink.onpointerdown = (e) => {
             .map(([x, y]) => ground(x, y, s, t, ratio(p), p.sensor))
             .filter(Boolean);
           if (route.length < 2) throw Error("Draw the path on visible ground.");
+          delete o.action;
           o.pos = route.shift();
           o.end = route.pop();
           o.path = route;
@@ -1704,6 +1922,9 @@ on("project", () => {
       button("new", "New project") +
       button("load", "Open JSON") +
       button("beacon", "Beacon · sound demo") +
+      button("raceStudy", "100 m · three-lane race") +
+      button("actionStudy", "Action studies · 16 shots") +
+      button("cameraStudy", "Camera study · motion & optics") +
       button("reset", "The Arrival") +
       "</div><p>Projects autosave in the current studio. Export JSON to keep a portable copy. Undo restores the previous project.</p>",
   );
@@ -1723,6 +1944,18 @@ on("project", () => {
       dialog.close();
     }),
   );
+  for (const [id, file] of [
+    ["raceStudy", "race"],
+    ["actionStudy", "stunts"],
+  ])
+    on(id, async () => {
+      await replace(await (await fetch("./" + file + ".json")).json());
+      dialog.close();
+    });
+  on("cameraStudy", async () => {
+    await replace(await (await fetch("./camera-demo.json")).json());
+    dialog.close();
+  });
   on("beacon", async () => {
     await replace(await (await fetch("./beacon.json")).json());
     dialog.close();
@@ -1775,20 +2008,24 @@ function depth(s, f, w = 960) {
   return render(s, f, p, w, h, false, true).toDataURL();
 }
 function optics(s) {
+  let gate = opticsFor(s, p.sensor, ratio(p)).gate;
   let lens = (f, d) => {
-    let h = (f * f) / ((s.stop * p.sensor) / 1200) + f,
+    let h = (f * f) / ((s.stop * gate) / 1200) + f,
       l = d * 1000;
     return {
-      horizontalFovDegrees: (2 * Math.atan(p.sensor / (2 * f)) * 180) / Math.PI,
+      horizontalFovDegrees: (2 * Math.atan(gate / (2 * f)) * 180) / Math.PI,
       nearMeters: (h * l) / (h + l - f) / 1000,
       farMeters: h <= l - f ? null : (h * l) / (h - l + f) / 1000,
     };
   };
-  return { start: lens(s.lens, s.focus), end: lens(s.endLens, s.endFocus) };
+  let a = sample(s, 0, ratio(p), p.sensor),
+    b = sample(s, 1, ratio(p), p.sensor);
+  return { start: lens(a.focal, a.focus), end: lens(b.focal, b.focus) };
 }
 function pack() {
   return {
     ...p,
+    review: report(p),
     coordinates:
       "meters, Y up, camera looks toward aim. Screen points normalized from top left. at = fraction of shot.",
     shots: p.shots.map((s, n) => {
@@ -1802,9 +2039,13 @@ function pack() {
         frame(cv(), s, f, 960, false, m).toDataURL("image/jpeg", 0.93);
       return {
         ...s,
+        brief: brief(s, p),
         start: start(p, n),
         warnings: check(s),
         optics: optics(s),
+        cameraSamples: [0, 0.25, 0.5, 0.75, 1].map((t) =>
+          cameraData(s, t, p, 960, mask.height),
+        ),
         first: image(0),
         last: image(1),
         depthStart: depth(s, 0),
@@ -1939,6 +2180,18 @@ on("export", () => {
       p.aspect +
       '</p><label class="row">Frame width<select id="res"><option>1280</option><option>1920</option><option>854</option></select></label><label><input type="checkbox" id="burn"> Include drawing overlays</label>' +
       button("movie", "Render MP4", "wide primary") +
+      button(
+        "camData",
+        "Camera matrices & shot briefs · JSON",
+        "wide outline",
+      ) +
+      (live
+        ? button(
+            "controlPasses",
+            "Render control layers locally",
+            "wide outline",
+          )
+        : "") +
       '<div id="progress"></div><hr>' +
       button("png", "Current frame · PNG", "wide outline") +
       button("depth", "Depth map · PNG", "wide outline") +
@@ -1953,6 +2206,57 @@ on("export", () => {
   );
   for (let k of ["Mix", ...tracks])
     on("wave" + k, () => download(p.name + "-" + k + ".wav", audio.wave(p, k)));
+  on("camData", () => {
+    let width = +$("res").value;
+    download(
+      p.name + "-cameras.json",
+      json({
+        fps: p.fps,
+        briefs: p.shots.map((s) => brief(s, p)),
+        review: report(p),
+        frames: Array.from({ length: Math.round(total(p) * p.fps) }, (_, n) => {
+          let [j, f] = locate(p, n / p.fps);
+          return {
+            frame: n,
+            shot: j,
+            seconds: n / p.fps,
+            ...cameraData(
+              p.shots[j],
+              f,
+              p,
+              width,
+              Math.round(width / ratio(p) / 2) * 2,
+            ),
+          };
+        }),
+      }),
+    );
+  });
+  if (live)
+    on("controlPasses", async () => {
+      let msg = $("progress"),
+        b = $("controlPasses");
+      b.disabled = true;
+      try {
+        if (dirty || conflict) throw Error("Wait for sync before rendering.");
+        msg.textContent =
+          "Rendering RGB, depth, masks, motion and optical flow…";
+        let result = await request("render", {
+          task: "passes_export",
+          width: +$("res").value,
+          revision,
+        });
+        msg.textContent =
+          "Saved " +
+          result.output.count +
+          " frames in " +
+          result.output.directory;
+      } catch (e) {
+        msg.textContent = e.message;
+      } finally {
+        b.disabled = false;
+      }
+    });
   on("depth", () => {
     let a = document.createElement("a");
     a.download = shot().name + "-depth.png";
@@ -2021,6 +2325,12 @@ on("export", () => {
 document.onkeydown = (e) => {
   if (dialog.open || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName))
     return;
+  if (e.key.toLowerCase() === "c" && !e.metaKey && !e.ctrlKey) {
+    tab = "Camera";
+    panel();
+    $("openLab").click();
+    return;
+  }
   if (e.code === "Space") {
     e.preventDefault();
     $("play").click();
@@ -2037,6 +2347,22 @@ document.onkeydown = (e) => {
   }
 };
 window.shotline = {
+  catalog: () => clone(catalog),
+  report: () => report(p),
+  camera: (sec, width = 1280) => {
+    let [j, f] = locate(p, sec);
+    return cameraData(
+      p.shots[j],
+      f,
+      p,
+      width,
+      Math.round(width / ratio(p) / 2) * 2,
+    );
+  },
+  pass: async ({ j, t, next, width, height }) => ({
+    image: frame(cv(), p.shots[j], t, width).toDataURL(),
+    geometry: await geometryPass(p.shots[j], t, next, p, width, height),
+  }),
   wave: (stem) => audio.wave(p, stem),
   depth: (sec, w) => {
     let [j, f] = locate(p, sec);

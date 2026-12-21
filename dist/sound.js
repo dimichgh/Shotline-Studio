@@ -1,3 +1,6 @@
+import { contacts } from "./actions.js";
+import { stridePlan } from "./gait.js";
+import { sample, sceneTime } from "./cine.js";
 import { total, start } from "./model.js";
 import { position } from "./performance.js";
 export const rate = 48000;
@@ -62,25 +65,12 @@ export function speechLevel(s, idx, sec) {
   return { open: value, round };
 }
 function spatial(s, c, x) {
-  let time = min(1, x / s.duration),
-    q =
-      s.ease === "Smooth"
-        ? time * time * (3 - 2 * time)
-        : s.ease === "Hold"
-          ? 0
-          : time;
-  let get = (a, b) => a.map((v, i) => v + (b[i] - v) * q),
-    cam = get(s.from, s.to),
-    aim = get(s.aim, s.endAim),
+  let a = sample(s, min(1, x / s.duration), 1.777, 36),
+    cam = a.pos,
+    aim = a.aim,
     o = s.items[c.actor];
-  let point = o ? position(o, time) : c.xyz;
+  let point = o ? position(o, a.st) : c.xyz;
   if (!point) return [1, 0];
-  if (s.follow != null) {
-    let subject = s.items[s.follow],
-      delta = position(subject, time).map((x, i) => x - subject.pos[i]);
-    cam = cam.map((v, i) => v + delta[i]);
-    aim = aim.map((v, i) => v + delta[i]);
-  }
   let [dx, dy, dz] = point.map((v, i) => v - cam[i]);
   if (o) dy += 1.6 * o.scale;
   let ax = aim[0] - cam[0],
@@ -126,6 +116,29 @@ export function mix(p, stem = "Mix") {
         fast = 0,
         L = 0,
         R = 0;
+      const walker = s.items[c.actor];
+      const stamps = walker?.action ? contacts(walker.action) : null;
+      const plan =
+        c.kind === "Footsteps" &&
+        !c.interval &&
+        ["Actor", "Explorer"].includes(walker?.type)
+          ? stamps
+            ? {
+                steps: stamps.length,
+                margin: 0,
+                time: (n) => stamps[n - 1] / s.duration,
+              }
+            : stridePlan(walker)
+          : null;
+      let landing = 0,
+        lastStep = -Infinity;
+      if (plan)
+        while (
+          landing < plan.steps &&
+          plan.time(landing + 1 - plan.margin) <
+            sceneTime(s, c.start / s.duration)
+        )
+          landing++;
       for (let n = 0; n < N; n++) {
         let sec = n / rate,
           t = sec + (c.offset || 0),
@@ -172,6 +185,18 @@ export function mix(p, stem = "Mix") {
             let pose = s.items[c.actor]?.pose,
               period = c.interval || Math.PI / (pose === "Run" ? 10 : 6),
               step = (t + period * 0.5) % period;
+            if (plan) {
+              if (
+                landing < plan.steps &&
+                sceneTime(s, (c.start + sec) / s.duration) >=
+                  plan.time(landing + 1 - plan.margin)
+              ) {
+                lastStep = sec;
+                landing++;
+              }
+              if (!Number.isFinite(lastStep)) break;
+              step = sec - lastStep;
+            }
             v =
               (slow * 4 + fast * 0.6 + sin(2 * PI * step * 93) * 0.42) *
               exp(-step * 19);
@@ -187,6 +212,19 @@ export function mix(p, stem = "Mix") {
               (sin(w * 659) + 0.6 * sin(w * 988) + 0.25 * sin(w * 1318)) *
               0.34 *
               exp(-t * 2.1);
+            break;
+          case "Splash":
+            v =
+              (slow * 4 + fast * 0.62 + noise * 0.19) *
+              (1 - Math.exp(-t * 47)) *
+              Math.exp(-t * 3.3) *
+              (1 + 0.16 * sin(w * 13));
+            break;
+          case "Prop report":
+            v =
+              noise * 0.78 * exp(-t * 78) +
+              (sin(w * 84) * 0.56 + fast * 1.35) * exp(-t * 17) +
+              slow * exp(-t * 6);
             break;
           case "Impact":
             v =

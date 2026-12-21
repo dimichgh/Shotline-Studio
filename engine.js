@@ -1,3 +1,4 @@
+import { passes } from "./passes.js";
 import { chromium } from "playwright";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -40,6 +41,8 @@ async function run(url, project, task, options, out) {
     return await page.evaluate(() => window.shotline.inspect());
   let dir = join(out, "take-" + Date.now());
   mkdirSync(dir, { recursive: true });
+  if (task === "passes_export")
+    return passes(page, project, dir, options.width ?? 640);
   let files = [];
   for (let mode of task === "stems_export" ? ["Mix", ...tracks] : [task]) {
     let value = await page.evaluate(

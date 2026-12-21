@@ -1,0 +1,1317 @@
+{
+  "name": "Action studies",
+  "aspect": "16:9",
+  "fps": 30,
+  "sensor": 36,
+  "shots": [
+    {
+      "name": "Stairs up",
+      "duration": 3.84,
+      "from": [
+        -5.95,
+        2.32,
+        3.46
+      ],
+      "to": [
+        -5.95,
+        2.32,
+        3.46
+      ],
+      "aim": [
+        0,
+        1.58,
+        1.15
+      ],
+      "endAim": [
+        0,
+        1.58,
+        1.15
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 6.4254338374929985,
+      "endFocus": 6.4254338374929985,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Stairs up",
+            "steps": 7,
+            "rise": 0.17,
+            "tread": 0.3,
+            "period": 0.48,
+            "clock": 3.84
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Stairs up • continuous full-body action, preserve contact and screen direction.",
+      "audio": [
+        {
+          "track": "Foley",
+          "start": 0,
+          "duration": 3.84,
+          "kind": "Footsteps",
+          "gain": 0.51,
+          "pan": 0,
+          "fadeIn": 0.025,
+          "fadeOut": 0.12,
+          "actor": 0,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        }
+      ]
+    },
+    {
+      "name": "Stairs down",
+      "duration": 4,
+      "from": [
+        -5.95,
+        2.32,
+        3.46
+      ],
+      "to": [
+        -5.95,
+        2.32,
+        3.46
+      ],
+      "aim": [
+        0,
+        1.58,
+        1.15
+      ],
+      "endAim": [
+        0,
+        1.58,
+        1.15
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 6.4254338374929985,
+      "endFocus": 6.4254338374929985,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Stairs down",
+            "steps": 7,
+            "rise": 0.17,
+            "tread": 0.3,
+            "period": 0.5,
+            "clock": 4
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Stairs down • continuous full-body action, preserve contact and screen direction.",
+      "audio": [
+        {
+          "track": "Foley",
+          "start": 0,
+          "duration": 4,
+          "kind": "Footsteps",
+          "gain": 0.51,
+          "pan": 0,
+          "fadeIn": 0.025,
+          "fadeOut": 0.12,
+          "actor": 0,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        }
+      ]
+    },
+    {
+      "name": "Jump",
+      "duration": 1.879,
+      "from": [
+        -5.63,
+        1.4,
+        2.23
+      ],
+      "to": [
+        -5.63,
+        1.4,
+        2.23
+      ],
+      "aim": [
+        0,
+        1.23,
+        1.1
+      ],
+      "endAim": [
+        0,
+        1.23,
+        1.1
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 5.744797646566849,
+      "endFocus": 5.744797646566849,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Jump",
+            "height": 0.65,
+            "distance": 2.25,
+            "clock": 1.879
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Jump • continuous full-body action, preserve contact and screen direction.",
+      "audio": [
+        {
+          "track": "Foley",
+          "start": 0,
+          "duration": 1.879,
+          "kind": "Footsteps",
+          "gain": 0.51,
+          "pan": 0,
+          "fadeIn": 0.025,
+          "fadeOut": 0.12,
+          "actor": 0,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        }
+      ]
+    },
+    {
+      "name": "Throw",
+      "duration": 2.56,
+      "from": [
+        -8.23,
+        1.86,
+        5.12
+      ],
+      "to": [
+        -8.23,
+        1.86,
+        5.12
+      ],
+      "aim": [
+        0,
+        1.46,
+        3.1
+      ],
+      "endAim": [
+        0,
+        1.46,
+        3.1
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 8.48370791576419,
+      "endFocus": 8.48370791576419,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Throw",
+            "distance": 6,
+            "height": 1.25,
+            "clock": 2.56
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Throw • continuous full-body action, preserve contact and screen direction.",
+      "audio": [
+        {
+          "track": "Effects",
+          "start": 0.7,
+          "duration": 0.37,
+          "kind": "Whoosh",
+          "gain": 0.36,
+          "pan": 0,
+          "fadeIn": 0,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        }
+      ]
+    },
+    {
+      "name": "Prop recoil",
+      "duration": 2.5,
+      "from": [
+        -2.56,
+        1.47,
+        2.09
+      ],
+      "to": [
+        -2.56,
+        1.47,
+        2.09
+      ],
+      "aim": [
+        0,
+        1.22,
+        0.26
+      ],
+      "endAim": [
+        0,
+        1.22,
+        0.26
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 3.1567388235329195,
+      "endFocus": 3.1567388235329195,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Prop recoil",
+            "count": 3,
+            "period": 0.65,
+            "clock": 2.5
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Prop recoil • continuous full-body action, preserve contact and screen direction.",
+      "audio": [
+        {
+          "track": "Effects",
+          "start": 0.5,
+          "duration": 0.37,
+          "kind": "Prop report",
+          "gain": 0.8,
+          "pan": 0,
+          "fadeIn": 0,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        },
+        {
+          "track": "Effects",
+          "start": 1.15,
+          "duration": 0.37,
+          "kind": "Prop report",
+          "gain": 0.8,
+          "pan": 0,
+          "fadeIn": 0,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        },
+        {
+          "track": "Effects",
+          "start": 1.8,
+          "duration": 0.37,
+          "kind": "Prop report",
+          "gain": 0.8,
+          "pan": 0,
+          "fadeIn": 0,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        }
+      ]
+    },
+    {
+      "name": "Fall",
+      "duration": 2.1,
+      "from": [
+        -4.55,
+        1.09,
+        1.27
+      ],
+      "to": [
+        -4.55,
+        1.09,
+        1.27
+      ],
+      "aim": [
+        0,
+        0.91,
+        -0.5
+      ],
+      "endAim": [
+        0,
+        0.91,
+        -0.5
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 4.8854682477731854,
+      "endFocus": 4.8854682477731854,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Fall",
+            "clock": 2.1
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Fall • continuous full-body action, preserve contact and screen direction.",
+      "audio": [
+        {
+          "track": "Effects",
+          "start": 0.94,
+          "duration": 0.37,
+          "kind": "Impact",
+          "gain": 0.36,
+          "pan": 0,
+          "fadeIn": 0,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        }
+      ]
+    },
+    {
+      "name": "Bar hang",
+      "duration": 3.3,
+      "from": [
+        -2.13,
+        1.48,
+        4.91
+      ],
+      "to": [
+        -2.13,
+        1.48,
+        4.91
+      ],
+      "aim": [
+        0,
+        1.28,
+        0
+      ],
+      "endAim": [
+        0,
+        1.28,
+        0
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 5.3558379363083795,
+      "endFocus": 5.3558379363083795,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Bar hang",
+            "cycles": 2,
+            "period": 1.65,
+            "clock": 3.3
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Bar hang • continuous full-body action, preserve contact and screen direction.",
+      "audio": []
+    },
+    {
+      "name": "Rope traverse",
+      "duration": 3.84,
+      "from": [
+        -5.12,
+        1.47,
+        2.71
+      ],
+      "to": [
+        -5.12,
+        1.47,
+        2.71
+      ],
+      "aim": [
+        0,
+        1.27,
+        0.84
+      ],
+      "endAim": [
+        0,
+        1.27,
+        0.84
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 5.454475226820633,
+      "endFocus": 5.454475226820633,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Rope traverse",
+            "steps": 8,
+            "period": 0.48,
+            "clock": 3.84
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Rope traverse • continuous full-body action, preserve contact and screen direction.",
+      "audio": []
+    },
+    {
+      "name": "Rope climb",
+      "duration": 4.4,
+      "from": [
+        -5.96,
+        2.35,
+        5.63
+      ],
+      "to": [
+        -5.96,
+        2.35,
+        5.63
+      ],
+      "aim": [
+        0,
+        2.04,
+        0
+      ],
+      "endAim": [
+        0,
+        2.04,
+        0
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 8.204547519516234,
+      "endFocus": 8.204547519516234,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Rope climb",
+            "steps": 8,
+            "period": 0.55,
+            "clock": 4.4
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Rope climb • continuous full-body action, preserve contact and screen direction.",
+      "audio": []
+    },
+    {
+      "name": "Stage fight",
+      "duration": 3.7,
+      "from": [
+        -4.05,
+        1.33,
+        1.37
+      ],
+      "to": [
+        -4.05,
+        1.33,
+        1.37
+      ],
+      "aim": [
+        0,
+        0.89,
+        0.45
+      ],
+      "endAim": [
+        0,
+        0.89,
+        0.45
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 4.176421913552317,
+      "endFocus": 4.176421913552317,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Stage fight",
+            "cycles": 2,
+            "period": 1.85,
+            "clock": 3.7
+          }
+        },
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            1.01
+          ],
+          "end": [
+            0,
+            0,
+            1.01
+          ],
+          "path": [],
+          "yaw": 180,
+          "scale": 1,
+          "action": {
+            "kind": "Fight reaction",
+            "cycles": 2,
+            "period": 1.85,
+            "clock": 3.7
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Stage fight • continuous full-body action, preserve contact and screen direction.",
+      "audio": [
+        {
+          "track": "Effects",
+          "start": 0.40700000000000003,
+          "duration": 0.37,
+          "kind": "Impact",
+          "gain": 0.36,
+          "pan": 0,
+          "fadeIn": 0,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        },
+        {
+          "track": "Effects",
+          "start": 1.1655,
+          "duration": 0.37,
+          "kind": "Impact",
+          "gain": 0.36,
+          "pan": 0,
+          "fadeIn": 0,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        },
+        {
+          "track": "Effects",
+          "start": 2.257,
+          "duration": 0.37,
+          "kind": "Impact",
+          "gain": 0.36,
+          "pan": 0,
+          "fadeIn": 0,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        },
+        {
+          "track": "Effects",
+          "start": 3.0155,
+          "duration": 0.37,
+          "kind": "Impact",
+          "gain": 0.36,
+          "pan": 0,
+          "fadeIn": 0,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        }
+      ]
+    },
+    {
+      "name": "Kung fu",
+      "duration": 4.9,
+      "from": [
+        -3.72,
+        1.34,
+        2.09
+      ],
+      "to": [
+        -3.72,
+        1.34,
+        2.09
+      ],
+      "aim": [
+        0,
+        0.91,
+        0.11
+      ],
+      "endAim": [
+        0,
+        0.91,
+        0.11
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 4.236000472143505,
+      "endFocus": 4.236000472143505,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Kung fu",
+            "cycles": 2,
+            "period": 2.45,
+            "clock": 4.9
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Kung fu • continuous full-body action, preserve contact and screen direction.",
+      "audio": []
+    },
+    {
+      "name": "Crawl",
+      "duration": 4.4,
+      "from": [
+        -4.67,
+        0.93,
+        3.16
+      ],
+      "to": [
+        -4.67,
+        0.93,
+        3.16
+      ],
+      "aim": [
+        0,
+        0.55,
+        1.46
+      ],
+      "endAim": [
+        0,
+        0.55,
+        1.46
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 4.9843053678521745,
+      "endFocus": 4.9843053678521745,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Crawl",
+            "steps": 10,
+            "period": 0.44,
+            "clock": 4.4
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Crawl • continuous full-body action, preserve contact and screen direction.",
+      "audio": [
+        {
+          "track": "Foley",
+          "start": 0,
+          "duration": 4.4,
+          "kind": "Footsteps",
+          "gain": 0.51,
+          "pan": 0,
+          "fadeIn": 0.025,
+          "fadeOut": 0.12,
+          "actor": 0,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        }
+      ]
+    },
+    {
+      "name": "Jump rope",
+      "duration": 3.781,
+      "from": [
+        -2.08,
+        1.22,
+        4.6
+      ],
+      "to": [
+        -2.08,
+        1.22,
+        4.6
+      ],
+      "aim": [
+        0,
+        1.04,
+        0
+      ],
+      "endAim": [
+        0,
+        1.04,
+        0
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 5.051613603592421,
+      "endFocus": 5.051613603592421,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Jump rope",
+            "cycles": 7,
+            "period": 0.54,
+            "clock": 3.781
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Jump rope • continuous full-body action, preserve contact and screen direction.",
+      "audio": [
+        {
+          "track": "Foley",
+          "start": 0,
+          "duration": 3.781,
+          "kind": "Footsteps",
+          "gain": 0.51,
+          "pan": 0,
+          "fadeIn": 0.025,
+          "fadeOut": 0.12,
+          "actor": 0,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        }
+      ]
+    },
+    {
+      "name": "Water entry",
+      "duration": 2.259,
+      "from": [
+        -6.5,
+        2.57,
+        3.26
+      ],
+      "to": [
+        -6.5,
+        2.57,
+        3.26
+      ],
+      "aim": [
+        0,
+        1.35,
+        0.89
+      ],
+      "endAim": [
+        0,
+        1.35,
+        0.89
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 7.025332732333751,
+      "endFocus": 7.025332732333751,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Water entry",
+            "height": 1,
+            "distance": 1.75,
+            "clock": 2.259
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Water entry • continuous full-body action, preserve contact and screen direction.",
+      "audio": [
+        {
+          "track": "Effects",
+          "start": 1.2084103167738325,
+          "duration": 0.95,
+          "kind": "Splash",
+          "gain": 0.36,
+          "pan": 0,
+          "fadeIn": 0,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        },
+        {
+          "track": "Ambience",
+          "start": 0,
+          "duration": 2.259,
+          "kind": "Wind",
+          "gain": 0.26,
+          "pan": 0,
+          "fadeIn": 0.025,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        }
+      ]
+    },
+    {
+      "name": "5 m platform",
+      "duration": 2.789,
+      "from": [
+        -13.63,
+        4.05,
+        5.05
+      ],
+      "to": [
+        -13.63,
+        4.05,
+        5.05
+      ],
+      "aim": [
+        0,
+        3.57,
+        1.11
+      ],
+      "endAim": [
+        0,
+        3.57,
+        1.11
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 14.196157930933285,
+      "endFocus": 14.196157930933285,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "5 m platform",
+            "height": 5,
+            "distance": 2.75,
+            "clock": 2.789
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "5 m platform • continuous full-body action, preserve contact and screen direction.",
+      "audio": [
+        {
+          "track": "Effects",
+          "start": 1.7385051117888513,
+          "duration": 0.95,
+          "kind": "Splash",
+          "gain": 0.36,
+          "pan": 0,
+          "fadeIn": 0,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        },
+        {
+          "track": "Ambience",
+          "start": 0,
+          "duration": 2.789,
+          "kind": "Wind",
+          "gain": 0.26,
+          "pan": 0,
+          "fadeIn": 0.025,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        }
+      ]
+    },
+    {
+      "name": "Parachute",
+      "duration": 5.792,
+      "from": [
+        -6.66,
+        2.46,
+        8.42
+      ],
+      "to": [
+        -8,
+        1.48,
+        7
+      ],
+      "aim": [
+        0,
+        2.12,
+        0
+      ],
+      "endAim": [
+        0,
+        2.1,
+        0
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 10.740931058339402,
+      "endFocus": 10.740931058339402,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Parachute",
+            "height": 36,
+            "deploy": 1.65,
+            "clock": 5.792
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Parachute • continuous full-body action, preserve contact and screen direction.",
+      "audio": [
+        {
+          "track": "Effects",
+          "start": 5.141971260309219,
+          "duration": 0.37,
+          "kind": "Impact",
+          "gain": 0.36,
+          "pan": 0,
+          "fadeIn": 0,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        },
+        {
+          "track": "Ambience",
+          "start": 0,
+          "duration": 5.792,
+          "kind": "Wind",
+          "gain": 0.26,
+          "pan": 0,
+          "fadeIn": 0.025,
+          "fadeOut": 0.12,
+          "actor": -1,
+          "duck": 0.6,
+          "text": "",
+          "automation": []
+        }
+      ],
+      "follow": 0
+    }
+  ]
+}

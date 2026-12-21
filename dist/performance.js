@@ -1,3 +1,4 @@
+import { checkAction, actionPosition, contacts, water } from "./actions.js";
 export const moods = {
   Neutral: {},
   Joy: { smile: 0.95, squint: 0.38, brow: 0.22, cheek: 0.85 },
@@ -63,10 +64,13 @@ export const presets = [
   "Impact",
   "Whoosh",
   "Thunder",
+  "Splash",
+  "Prop report",
   "Chime",
   "File",
 ];
 export function position(o, t) {
+  if (o.action) return actionPosition(o, t);
   let arr = [o.pos, ...o.path, o.end],
     f = t * (arr.length - 1),
     n = Math.min(arr.length - 2, Math.floor(f));
@@ -116,6 +120,7 @@ export function verifyExtras(p) {
       if (s[k] != null) range(s[k], 0, 3, k);
     for (let key of ["audio", "fx"]) ok(Array.isArray(s[key] ?? []), key);
     for (let o of s.items) {
+      checkAction(o, s.duration);
       ok(!o.pose || poses.includes(o.pose), "pose");
       ok(Array.isArray(o.keys ?? []), "facial keys");
       for (let k of [
@@ -191,5 +196,55 @@ export function verifyExtras(p) {
       range(x.y, 0, 1, "effect y");
       range(x.amount, 0, 2, "intensity");
     }
+  }
+}
+
+// Rebuild only the generated cues for this cast member. Imported audio is untouched.
+export function actionAudio(s, index) {
+  const a = s.items[index]?.action;
+  s.audio = (s.audio || []).filter((c) => !c.actionCue || c.actor !== index);
+  if (!a) return;
+  const add = (kind, at, length, gain = 0.4) => {
+    if (at >= s.duration) return;
+    const track =
+      kind === "Footsteps" ? "Foley" : kind === "Wind" ? "Ambience" : "Effects";
+    s.audio.push({
+      ...cue(track, at, length),
+      actor: index,
+      kind,
+      actionCue: true,
+      gain,
+      fadeIn: 0.001,
+    });
+  };
+  if (
+    [
+      "Jump",
+      "Sprint",
+      "Stairs up",
+      "Stairs down",
+      "Crawl",
+      "Jump rope",
+    ].includes(a.kind)
+  )
+    add("Footsteps", 0, s.duration);
+  else
+    for (let t of contacts(a))
+      add(
+        water(a.kind)
+          ? "Splash"
+          : a.kind === "Prop recoil"
+            ? "Prop report"
+            : a.kind === "Throw"
+              ? "Whoosh"
+              : "Impact",
+        t,
+        water(a.kind) ? 0.96 : 0.4,
+        0.6,
+      );
+  if (a.kind === "Parachute") add("Wind", 0, s.duration);
+  if (["Bar hang", "Rope traverse", "Rope climb", "Kung fu"].includes(a.kind)) {
+    for (let j = 0; j < (a.cycles ?? a.steps); j++)
+      add("Whoosh", a.period * (j + 0.12), 0.35, 0.24);
   }
 }

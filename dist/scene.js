@@ -1,3 +1,7 @@
+import { stage } from "./stage.js";
+import { gait, plant } from "./gait.js";
+import { updateCamera, opticsFor } from "./cine.js";
+import { grade, fragment } from "./optical.js";
 import { actor } from "./actor.js";
 import { position } from "./performance.js";
 import { speechLevel } from "./sound.js";
@@ -97,7 +101,33 @@ function bake(g) {
   g.add(m);
 }
 let land = group(scene),
-  floor = box(scene, 0xb36950, 0, -0.11, 0, 340, 0.2, 340);
+  floor = box(scene, 0xb36950, 0, -0.1, 0, 340, 0.2, 340);
+// Shade the floor itself so the contact cue never writes extra IDs or depth.
+const contacts = Array.from({ length: 32 }, () => new T.Vector4()),
+  contactCount = { value: 0 };
+floor.material.onBeforeCompile = (shader) => {
+  shader.uniforms.contacts = { value: contacts };
+  shader.uniforms.contactCount = contactCount;
+  shader.vertexShader =
+    "varying vec2 floorPoint;\n" +
+    shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\n floorPoint=(modelMatrix*vec4(position,1.)).xz;",
+    );
+  shader.fragmentShader =
+    "varying vec2 floorPoint; uniform vec4 contacts[32]; uniform int contactCount;\n" +
+    shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `
+ for(int i=0;i<32;i++){
+   if(i>=contactCount)break;
+   vec4 c=contacts[i];
+   vec2 d=(floorPoint-c.xy)*c.z;
+   outgoingLight*=1.-c.w*exp(-dot(d,d));
+ }
+ #include <opaque_fragment>`,
+    );
+};
 for (let i = 0; i < 110; i++) {
   let a = i * 2.4,
     r = 38 + rand() * 68,
@@ -170,7 +200,9 @@ function astronaut(g) {
     ball(g, white, k * 0.22, 1.614, 0, 0.035, 0.06, 0.06);
     let arm = group(g, k * 0.272, 1.355, 0),
       leg = group(g, k * 0.117, 0.92, 0);
-    g.limbs.push({ arm, leg, k });
+    let knee = group(leg, 0, -0.44, 0),
+      foot = group(knee, 0, -0.375, 0);
+    g.limbs.push({ arm, leg, knee, foot, k });
     arm.rotation.z = k * 0.12;
     ball(arm, red, 0, -0.167, 0, 0.106, 0.239, 0.119);
     ball(arm, white, 0, -0.048, 0, 0.114, 0.101, 0.122);
@@ -179,10 +211,10 @@ function astronaut(g) {
     ball(arm, black, 0, -0.64, -0.064, 0.076, 0.104, 0.083);
     ball(leg, red, 0, -0.207, 0, 0.124, 0.283, 0.133);
     ball(leg, black, 0, -0.44, 0, 0.117, 0.12, 0.13);
-    ball(leg, red, 0, -0.6, 0, 0.106, 0.2, 0.11);
-    ball(leg, white, 0, -0.645, 0, 0.11, 0.063, 0.113);
-    box(leg, black, 0, -0.814, -0.026, 0.196, 0.21, 0.31);
-    box(leg, 0x473738, 0, -0.89, -0.04, 0.21, 0.065, 0.34);
+    ball(knee, red, 0, -0.16, 0, 0.106, 0.2, 0.11);
+    ball(knee, white, 0, -0.205, 0, 0.11, 0.063, 0.113);
+    box(foot, black, 0, 0.001, -0.026, 0.196, 0.21, 0.31);
+    box(foot, 0x473738, 0, -0.08, -0.04, 0.21, 0.065, 0.34);
   }
 }
 function ship(g) {
@@ -205,7 +237,9 @@ function ship(g) {
 let objs = [],
   signature = "";
 function rebuild(items) {
-  let key = items.map((o) => o.type).join();
+  let key = JSON.stringify(
+    items.map((o) => [o.type, o.action, o.action ? o.scale : null]),
+  );
   if (key === signature) return;
   signature = key;
   for (let g of objs) {
@@ -217,10 +251,15 @@ function rebuild(items) {
   }
   objs = items.map((o) => {
     let g = group(scene);
-    if (o.type === "Explorer") astronaut(g);
-    else if (o.type === "Lander") ship(g);
-    else if (o.type === "Actor") actor(g);
-    else if (o.type === "Rock") rock(g, 0x693936, 0, 0.32, 0, 0.95, 0.66, 0.75);
+    if (o.type === "Explorer") {
+      astronaut(g);
+      g.soles = g.limbs.map((l) => l.foot);
+    } else if (o.type === "Lander") ship(g);
+    else if (o.type === "Actor") {
+      actor(g);
+      if (o.action) stage(g, o, { group, box, ball });
+    } else if (o.type === "Rock")
+      rock(g, 0x693936, 0, 0.32, 0, 0.95, 0.66, 0.75);
     else if (o.type === "Crate") {
       box(g, 0x585562, 0, 0.5, 0, 1, 1, 1);
       for (let k of [-1, 1])
@@ -232,24 +271,9 @@ function rebuild(items) {
 let helper = new T.CameraHelper(cam),
   grid = new T.GridHelper(60, 60, 0xc6a3ff, 0x554959);
 scene.add(helper, grid);
-const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+
 function camera(s, t, aspect, sensor) {
-  let q = s.ease === "Smooth" ? t * t * (3 - 2 * t) : s.ease === "Hold" ? 0 : t;
-  cam.position.fromArray(lerp(s.from, s.to, q));
-  if (s.follow != null) {
-    let subject = s.items[s.follow],
-      delta = position(subject, t).map((x, j) => x - subject.pos[j]);
-    cam.position.add(new V(...delta));
-    cam.lookAt(...lerp(s.aim, s.endAim, q).map((x, j) => x + delta[j]));
-  } else cam.lookAt(...lerp(s.aim, s.endAim, q));
-  cam.rotateZ((s.roll * Math.PI) / 180);
-  cam.aspect = aspect;
-  cam.fov =
-    (360 / Math.PI) *
-    Math.atan(sensor / (2 * aspect * (s.lens + (s.endLens - s.lens) * q)));
-  cam.updateProjectionMatrix();
-  cam.updateMatrixWorld();
-  return q;
+  return updateCamera(cam, s, t, aspect, sensor);
 }
 export function project(s, t, aspect, sensor) {
   camera(s, t, aspect, sensor);
@@ -260,14 +284,16 @@ export function project(s, t, aspect, sensor) {
 export function ground(x, y, s, t, a, sensor) {
   camera(s, t, a, sensor);
   let r = new T.Raycaster();
-  let k = 1 + s.dist * ((x - 0.5) ** 2 + (y - 0.5) ** 2);
+  let k = 1 + opticsFor(s, sensor, a).dist * ((x - 0.5) ** 2 + (y - 0.5) ** 2);
+  k /= 1 + Math.max(0, opticsFor(s, sensor, a).dist) * 0.5;
   r.setFromCamera({ x: (2 * x - 1) * k, y: (1 - 2 * y) * k }, cam);
   let p = r.ray.intersectPlane(new T.Plane(new V(0, 1, 0), 0), new V());
   return p && p.length() < 100 ? p.toArray() : null;
 }
-export function render(s, t, p, w, h, plan = false, depthOnly = false) {
+function setup(s, t, p, w, h, plan = false) {
   rebuild(s.items);
   let q = camera(s, t, w / h, p.sensor);
+  t = q.st;
   let desert = s.set === "Canyon",
     night = s.light === "Moonlight",
     day = s.light === "Daylight";
@@ -299,21 +325,40 @@ export function render(s, t, p, w, h, plan = false, depthOnly = false) {
         night ? 0x35446d : day ? 0xc1d7eb : 0xf5986b,
         desert ? 0.027 : 0.006,
       );
+  contactCount.value = 0;
   objs.forEach((g, i) => {
-    let o = s.items[i],
-      arr = [o.pos, ...o.path, o.end],
-      f = t * (arr.length - 1),
-      n = Math.min(arr.length - 2, Math.floor(f));
-    g.position.fromArray(lerp(arr[n], arr[n + 1], f - n));
+    let o = s.items[i];
+    g.position.fromArray(position(o, t));
     g.rotation.y =
-      ((o.yaw + ((o.endYaw ?? o.yaw) - o.yaw) * t) * Math.PI) / 180;
+      ((o.yaw + (o.action ? 0 : ((o.endYaw ?? o.yaw) - o.yaw) * t)) * Math.PI) /
+      180;
     g.perform?.(o, t, t * s.duration, speechLevel(s, i, t * s.duration));
     g.scale.setScalar(o.scale);
-    let walk = o.path.length || o.pos.some((v, j) => v !== o.end[j]);
-    g.limbs?.forEach(({ arm, leg, k }) => {
-      arm.rotation.x = k * (walk ? 0.37 * Math.sin(t * s.duration * 6) : 0.08);
-      leg.rotation.x = -arm.rotation.x;
-    });
+    if (g.limbs) {
+      const step = gait(o, t);
+      g.position.y += step.bob * o.scale;
+      for (let limb of g.limbs) {
+        limb.arm.rotation.x = limb.k * step.arm;
+        plant(step, limb);
+      }
+    }
+    for (let foot of g.soles || []) {
+      if (contactCount.value >= contacts.length) break;
+      const pt = foot.localToWorld(
+        new V(
+          0,
+          o.type === "Actor" ? -0.074 : -0.1125,
+          o.type === "Actor" ? 0.04 : -0.04,
+        ),
+      );
+      const h = Math.max(0, pt.y / o.scale);
+      contacts[contactCount.value++].set(
+        pt.x,
+        pt.z,
+        1 / (o.scale * (0.155 + h * 0.52)),
+        0.62 * Math.exp(-h * 12),
+      );
+    }
   });
   helper.visible = grid.visible = plan;
   if (plan) {
@@ -327,10 +372,14 @@ export function render(s, t, p, w, h, plan = false, depthOnly = false) {
     top.bottom = -13;
     top.updateProjectionMatrix();
   }
+  return q;
+}
+export function render(s, t, p, w, h, plan = false, depthOnly = false) {
+  let q = setup(s, t, p, w, h, plan);
   if (renderer.domElement.width !== w || renderer.domElement.height !== h)
     renderer.setSize(w, h, false);
   if (plan) renderer.render(scene, top);
-  else post(s, q, p, w, h, depthOnly);
+  else post(s, q, p, w, h, depthOnly, t);
   return renderer.domElement;
 }
 const rt = new T.WebGLRenderTarget(8, 8, {
@@ -351,6 +400,22 @@ for (let name of [
   "dist",
   "vig",
   "depthOnly",
+  "squeeze",
+  "grain",
+  "warm",
+  "chroma",
+  "curve",
+  "latitude",
+  "mode",
+  "gain",
+  "fringe",
+  "diffuseAmount",
+  "halo",
+  "bloom",
+  "streak",
+  "time",
+  "pixel",
+  "sunUV",
 ])
   uniforms[name] = { value: 0 };
 quad.add(
@@ -360,19 +425,11 @@ quad.add(
       uniforms,
       vertexShader:
         "varying vec2 v;void main(){v=uv;gl_Position=vec4(position,1.);}",
-      fragmentShader: `
-varying vec2 v;uniform sampler2D img,depth;uniform float focus,f,stop,sensor,aspect,dist,vig,depthOnly;
-void main(){vec2 u=v-.5;float r=dot(u,u);vec2 p=.5+u*(1.+dist*r);float d=texture2D(depth,p).x;float z=.035*500./(500.-d*(500.-.035));
-if(depthOnly>.5){gl_FragColor=vec4(vec3(1.-min(1.,z/50.)),1.);return;}float coc=clamp(f*f*abs(z-focus)/(stop*z*max(1.,focus*1000.-f)*sensor)*.5,0.,.032);
-vec4 c=texture2D(img,p);
-if(coc>.00035){for(int i=1;i<=32;i++){float a=float(i)*2.39996;vec2 delta=vec2(cos(a),sin(a)*aspect)*sqrt(float(i)/32.)*coc;c+=texture2D(img,p+delta);}c/=33.;}
-c.rgb*=1.-vig*smoothstep(.035,.54,r);if(any(greaterThan(abs(p-.5),vec2(.5))))c=vec4(0.,0.,0.,1.);gl_FragColor=c;
-#include <colorspace_fragment>
-}`,
+      fragmentShader: fragment,
     }),
   ),
 );
-function post(s, q, p, w, h, depthOnly) {
+function post(s, q, p, w, h, depthOnly, t) {
   rt.setSize(w, h);
   renderer.setRenderTarget(rt);
   renderer.render(scene, cam);
@@ -381,12 +438,24 @@ function post(s, q, p, w, h, depthOnly) {
     depthOnly: depthOnly ? 1 : 0,
     img: rt.texture,
     depth: rt.depthTexture,
-    focus: s.focus + (s.endFocus - s.focus) * q,
-    f: s.lens + (s.endLens - s.lens) * q,
+    focus: q.focus,
+    f: q.focal,
     stop: s.stop,
-    sensor: p.sensor,
+    sensor: q.gate,
     aspect: w / h,
-    dist: s.dist,
+    dist: q.dist,
+    ...grade(s, q, t * s.duration),
+    pixel: new T.Vector2(1 / w, 1 / h),
+    sunUV: (() => {
+      let pt = sky.material.uniforms.dir.value
+        .clone()
+        .multiplyScalar(200)
+        .add(cam.position)
+        .project(cam);
+      return pt.z > 1 || !sky.visible
+        ? new T.Vector2(-1, -1)
+        : new T.Vector2(0.5 + 0.5 * pt.x, 0.5 + 0.5 * pt.y);
+    })(),
     vig: s.vig,
   };
   for (let k in params) uniforms[k].value = params[k];
@@ -395,7 +464,11 @@ function post(s, q, p, w, h, depthOnly) {
 export function pickFocus(s, t, p, x, y) {
   render(s, t, p, 480, Math.round(480 / ratioFor(p)));
   let ray = new T.Raycaster(),
-    k = 1 + s.dist * ((x - 0.5) ** 2 + (y - 0.5) ** 2);
+    k =
+      1 +
+      opticsFor(s, p.sensor, ratioFor(p)).dist *
+        ((x - 0.5) ** 2 + (y - 0.5) ** 2);
+  k /= 1 + Math.max(0, opticsFor(s, p.sensor, ratioFor(p)).dist) * 0.5;
   ray.setFromCamera({ x: (2 * x - 1) * k, y: (1 - 2 * y) * k }, cam);
   let hit = ray.intersectObjects(
     [
@@ -416,4 +489,89 @@ export function pickFocus(s, t, p, x, y) {
 function ratioFor(p) {
   let [a, b] = p.aspect.split(":");
   return a / b;
+}
+
+// Floating point pinhole pass. Re-project each mesh, including animated limbs,
+// from its current position into the following frame. Pixel Y increases down.
+const motionTarget = new T.WebGLRenderTarget(1, 1, {
+  type: T.FloatType,
+  minFilter: T.NearestFilter,
+  magFilter: T.NearestFilter,
+});
+const motionMat = new T.ShaderMaterial({
+  side: T.DoubleSide,
+  uniforms: {
+    nextMVP: { value: new T.Matrix4() },
+    size: { value: new T.Vector2() },
+    label: { value: 0 },
+  },
+  vertexShader: `uniform mat4 nextMVP;attribute vec3 nextPoint;varying vec4 nextClip;varying float axial;
+ void main(){vec4 view=modelViewMatrix*vec4(position,1.);axial=-view.z;gl_Position=projectionMatrix*view;nextClip=nextMVP*vec4(nextPoint,1.);}`,
+  fragmentShader: `uniform vec2 size;uniform float label;varying vec4 nextClip;varying float axial;
+ void main(){vec2 delta=((nextClip.xy/max(.00001,nextClip.w))*.5+.5)*size-gl_FragCoord.xy;
+ gl_FragColor=vec4(delta.x,-delta.y,label<0.?0.:axial,label);}`,
+});
+export async function geometryPass(s, t, next, p, w, h) {
+  if (!renderer.extensions.has("EXT_color_buffer_float"))
+    throw Error("Float render targets are unavailable on this GPU");
+  setup(s, next, p, w, h);
+  scene.updateMatrixWorld(true);
+  let nextVP = new T.Matrix4().multiplyMatrices(
+      cam.projectionMatrix,
+      cam.matrixWorldInverse,
+    ),
+    states = new Map();
+  objs.forEach((g, i) =>
+    g.traverse((m) => {
+      if (m.isMesh) m.userData.channel = i + 1;
+    }),
+  );
+  scene.traverse((m) => {
+    if (!m.isMesh) return;
+    let geo = m.geometry,
+      attr = geo.attributes.position,
+      points = attr;
+    if (m.update && geo.type === "PlaneGeometry") {
+      points = geo.attributes.nextPoint || attr.clone();
+      points.copyArray(attr.array);
+      points.needsUpdate = true;
+    }
+    if (geo.attributes.nextPoint !== points)
+      geo.setAttribute("nextPoint", points);
+    states.set(m, {
+      mvp: nextVP.clone().multiply(m.matrixWorld),
+      original: m.onBeforeRender,
+    });
+  });
+  setup(s, t, p, w, h);
+  motionTarget.setSize(w, h);
+  motionMat.uniforms.size.value.set(w, h);
+  for (let [m, state] of states)
+    m.onBeforeRender = () => {
+      motionMat.uniforms.nextMVP.value.copy(state.mvp);
+      motionMat.uniforms.label.value = m === sky ? -1 : m.userData.channel || 0;
+      motionMat.uniformsNeedUpdate = true;
+    };
+  let raw = new Float32Array(w * h * 4);
+  try {
+    renderer.shadowMap.enabled = false;
+    scene.overrideMaterial = motionMat;
+    renderer.setRenderTarget(motionTarget);
+    renderer.render(scene, cam);
+    renderer.readRenderTargetPixels(motionTarget, 0, 0, w, h, raw);
+  } finally {
+    renderer.setRenderTarget(null);
+    scene.overrideMaterial = null;
+    renderer.shadowMap.enabled = true;
+    for (let [m, state] of states) m.onBeforeRender = state.original;
+  }
+  let stream = new Blob([raw])
+    .stream()
+    .pipeThrough(new CompressionStream("gzip"));
+  return new Promise((resolve, reject) => {
+    let r = new FileReader();
+    r.onload = () => resolve(r.result.split(",")[1]);
+    r.onerror = reject;
+    new Response(stream).blob().then((b) => r.readAsDataURL(b), reject);
+  });
 }

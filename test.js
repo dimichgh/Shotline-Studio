@@ -38,6 +38,19 @@ try {
   });
   assert(error.isError);
   await call("actor_add", { type: "Actor", pos: [0, 0, 0] });
+  assert((await call("action_catalog")).Sprint.defaults.distance === 100);
+  await call("actor_action", {
+    actor: 0,
+    kind: "Jump",
+    frame: true,
+    sound: true,
+    options: { height: 0.75 },
+  });
+  assert(
+    (await call("action_sample", { actor: 0, seconds: 0.85 })).position[1] >
+      0.7,
+  );
+  await call("actor_action", { actor: 0, kind: "None" });
   await call("actor_set_pose", { actor: 0, pose: "Wave" });
   await call("actor_animate", { actor: 0, end: [0.1, 0, 0] });
   await call("face_keyframe", { actor: 0, at: 0.6, mood: "Joy" });
@@ -61,6 +74,52 @@ try {
   await call("scene_create", { name: "Cut" });
   await call("timeline_edit", { shot: 1, remove: true });
   await call("continuity_check");
+  let names = await call("camera_catalog");
+  assert(
+    names.moves.length >= 50 &&
+      names.bodies.length >= 25 &&
+      names.glass.length >= 30 &&
+      names.framing.length >= 20,
+  );
+  await call("camera_take", { action: "Save", name: "base" });
+  await call("camera_direct", {
+    actor: 0,
+    body: "ARRI ALEXA 35",
+    glass: "Anamorphic 50",
+    framing: "Medium",
+    shutter: 90,
+    readout: 0,
+    motionSamples: 2,
+    moves: [
+      { name: "Orbit left", amount: -35 },
+      { name: "Dolly in", amount: 0.3 },
+    ],
+  });
+  await call("camera_curve", {
+    keys: [
+      {
+        at: 0.5,
+        pos: [0.2, 1.61, 2.9],
+        aim: [0, 1.6, 0],
+        out: [0.45, 1.65, 2.9],
+      },
+    ],
+  });
+  let d = await call("camera_sample", { seconds: 0.25 });
+  assert(d.camera.K.length === 9 && d.camera.world.length === 16);
+  await call("camera_coverage", { actor: 0, frames: ["Close-up", "Cowboy"] });
+  await call("camera_review");
+  await call("camera_take", { action: "Restore", name: "base" });
+  await call("timeline_edit", { settings: { duration: 0.25 } });
+  let passes = await call("passes_export", { width: 160 });
+  assert.equal(passes.output.count, 6);
+  for (let dir of ["motion", "flow"]) {
+    let raw = readFileSync(join(passes.output.directory, dir, "000000.flo"));
+    assert.equal(raw.toString("ascii", 0, 4), "PIEH");
+    assert(raw.subarray(12).some((x) => x));
+  }
+  await call("timeline_edit", { settings: { duration: 1 } });
+
   let file = (await call("frame_render", { width: 480 })).output.files[0];
   assert(readFileSync(file).length > 1000);
   let stems = (await call("stems_export")).output.files;

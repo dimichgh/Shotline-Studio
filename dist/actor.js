@@ -1,3 +1,5 @@
+import { motion, poseRig } from "./actions.js";
+import { gait, plant } from "./gait.js";
 import * as T from "./three.js";
 import { faceAt } from "./performance.js";
 const { sin, cos, abs, sqrt, PI, exp, max, min } = Math,
@@ -335,33 +337,36 @@ export function actor(g) {
     ).rotation.z = -k * 0.52;
     ell(l, 0x273245, 0, -0.181, 0, 0.109, 0.278, 0.119);
     ell(d, 0x253143, 0, -0.187, 0, 0.089, 0.251, 0.093);
-    ell(d, 0x151924, 0, -0.413, 0.04, 0.089, 0.074, 0.159);
-    limbs.push({ a, b, l, d, k });
+    let foot = node(d, 0, -0.408, 0);
+    ell(foot, 0x151924, 0, 0, 0.04, 0.089, 0.074, 0.159);
+    limbs.push({ a, b, leg: l, knee: d, foot, k });
   }
+  g.rig = { body, limbs };
+  g.soles = limbs.map((l) => l.foot);
   g.perform = (o, t, seconds, voice) => {
+    if (o.action) {
+      const state = motion(o, t);
+      poseRig(body, limbs, state);
+      animate(faceAt(o, t), seconds, voice);
+      g.stage?.(state);
+      return;
+    }
     let pose =
         o.pose ||
         (o.path.length || o.pos.some((x, i) => x !== o.end[i])
           ? "Walk"
           : "Idle"),
       run = pose === "Run",
-      moving =
-        run ||
-        pose === "Walk" ||
-        (pose !== "Idle" &&
-          (o.path.length > 0 || o.end.some((v, n) => o.pos[n] !== v))),
-      wave = sin(seconds * (run ? 10 : 6)),
-      bend = pose === "Crouch",
+      step = gait(o, t),
       j = o.joints || {};
-    body.position.y =
-      (bend ? -0.28 : 0) +
-      (moving ? 0.04 * abs(wave) : 0.005 * sin(seconds * 3));
+    body.position.y = step.bob;
     animate(faceAt(o, t), seconds, voice);
-    for (let { a, b, l, d, k } of limbs) {
+    for (let limb of limbs) {
+      let { a, b, k } = limb;
       let side = k > 0 ? "left" : "right",
         offset = (x) => ((j[side + x] || 0) * PI) / 180;
       a.rotation.set(
-        (moving ? wave * k * 0.55 : 0) -
+        (pose === "Wave" && k < 0 ? 0 : step.arm * k) -
           (pose === "Reach" ? 1.23 : pose === "Point" && k < 0 ? 1.54 : 0) +
           offset("Arm"),
         0,
@@ -373,15 +378,7 @@ export function actor(g) {
         0,
         pose === "Wave" && k < 0 ? -1.05 + 0.46 * sin(seconds * 7) : 0,
       );
-      l.rotation.x =
-        (bend ? -0.86 : moving ? -k * wave * (run ? 0.87 : 0.45) : 0) +
-        offset("Leg");
-      d.rotation.x =
-        (bend
-          ? 1.58
-          : moving
-            ? max(0, k * cos(seconds * (run ? 10 : 6))) * (run ? 1.26 : 0.58)
-            : 0) + offset("Knee");
+      plant(step, limb, offset("Leg"), offset("Knee"));
     }
   };
 }

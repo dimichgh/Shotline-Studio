@@ -2,3 +2,5 @@ node_modules/
 studio/
 .mcp.json
 .codex/
+
+.venv/

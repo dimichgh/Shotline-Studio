@@ -113,8 +113,17 @@ export function serve() {
           "ai_reference_export",
           "continuity_check",
           "stems_export",
+          "passes_export",
         ].includes(data.task)
       ) {
+        if (data.revision != null && data.revision !== state.revision)
+          return send(
+            {
+              error:
+                "Scene changed. Read the current revision before exporting.",
+            },
+            409,
+          );
         let snapshot = state;
         let output = await renderTask(
           url,

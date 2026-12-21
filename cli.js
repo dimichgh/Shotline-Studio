@@ -1,15 +1,24 @@
+import { passes } from "./passes.js";
+import { catalog } from "./dist/catalog.js";
+import { report, cameraData } from "./dist/cine.js";
 import { chromium } from "playwright";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { validate, demo } from "./dist/model.js";
 let [cmd = "help", input, output, width = "1280", sec = "0"] =
   process.argv.slice(2);
+if (cmd === "catalog") {
+  console.log(JSON.stringify(catalog, null, 2));
+  process.exit();
+}
 if (cmd === "demo") {
   writeFileSync(input || "arrival.json", JSON.stringify(demo, null, 2));
   process.exit();
 }
 if (
   ![
+    "passes",
+    "review",
     "stems",
     "validate",
     "inspect",
@@ -21,11 +30,15 @@ if (
   ].includes(cmd)
 ) {
   console.log(
-    "node cli.js demo project.json | validate project.json | inspect project.json | pack project.json pack.json | stems project.json directory | render project.json film.mp4 [width] | frame/marked/depth project.json still.png [width] [seconds]",
+    "node cli.js catalog | review project.json | passes project.json new-directory [width] | demo project.json | validate project.json | inspect project.json | pack project.json pack.json | stems project.json directory | render project.json film.mp4 [width] | frame/marked/depth project.json still.png [width] [seconds]",
   );
   process.exit();
 }
 let project = validate(JSON.parse(readFileSync(input, "utf8")));
+if (cmd === "review") {
+  console.log(JSON.stringify(report(project), null, 2));
+  process.exit();
+}
 if (cmd === "validate") {
   console.log(JSON.stringify({ valid: true, shots: project.shots.length }));
   process.exit();
@@ -67,7 +80,11 @@ try {
   await page.goto("http://127.0.0.1:" + server.address().port + "/?cli");
   await page.waitForFunction(() => !!window.shotline);
   await page.evaluate((q) => window.shotline.replace(q), project);
-  if (cmd === "stems") {
+  if (cmd === "passes") {
+    console.log(
+      await passes(page, project, output, Number(process.argv[5] || 640)),
+    );
+  } else if (cmd === "stems") {
     mkdirSync(output, { recursive: true });
     for (let stem of [
       "Mix",

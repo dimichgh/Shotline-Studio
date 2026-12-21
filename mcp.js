@@ -1,3 +1,29 @@
+import {
+  actions,
+  limits,
+  assignAction,
+  duration as actionDuration,
+  contacts,
+  motion,
+  actionPosition,
+} from "./dist/actions.js";
+import {
+  catalog,
+  bodies,
+  glass,
+  framing,
+  stocks,
+  moves,
+} from "./dist/catalog.js";
+import {
+  frameAction,
+  sceneTime,
+  cameraData,
+  report,
+  direct,
+  take,
+  brief,
+} from "./dist/cine.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -10,6 +36,7 @@ import { fileURLToPath } from "node:url";
 import { work, url } from "./server.js";
 import { item, demo, clone, validate, total } from "./dist/model.js";
 import {
+  actionAudio,
   cue,
   tracks,
   poses,
@@ -121,6 +148,33 @@ tool(
     scale: num,
     name: str,
   },
+);
+tool(
+  "action_catalog",
+  "List body actions, default options, units and allowed ranges.",
+  {},
+  [],
+  true,
+);
+tool(
+  "actor_action",
+  "Direct one staged action from an Actor’s opening position along its yaw. Lengths in meters, times in seconds. Fit extends short shots. Use frame=true to fit the camera. Set sound=true for synchronized action cues. None restores normal blocking.",
+  {
+    ...actor,
+    kind: choice(["None", ...Object.keys(actions)]),
+    options: obj,
+    fit: bool,
+    frame: bool,
+    sound: bool,
+  },
+  ["actor", "kind"],
+);
+tool(
+  "action_sample",
+  "Inspect procedural body motion at shot seconds. Root is world meters, limbs are local rig targets. Includes cue times.",
+  { ...actor, seconds: num },
+  ["actor"],
+  true,
 );
 tool(
   "actor_set_pose",
@@ -253,6 +307,130 @@ for (let [k, d] of Object.entries({
         ? { width: int, marked: bool }
         : {},
   );
+
+tool(
+  "camera_catalog",
+  "Read exact profile names and movement defaults. Supply a category for full coefficients.",
+  { category: choice(Object.keys(catalog)) },
+  [],
+  true,
+);
+tool(
+  "camera_direct",
+  "Set a shot’s camera package and framing. Movement start/end are shot-local seconds. Otherwise durations weight a sequential stack. Amounts use meters, degrees or factors. Set keepFov to match angle of view when changing formats.",
+  {
+    ...actor,
+    body: choice(Object.keys(bodies)),
+    glass: choice(Object.keys(glass)),
+    stock: choice(Object.keys(stocks)),
+    framing: choice(Object.keys(framing)),
+    rig: choice(["Tripod", "Shoulder", "Handheld", "Steadicam", "Gimbal"]),
+    focusMode: choice(["Eye", "Subject", "Manual"]),
+    lens: num,
+    endLens: num,
+    stop: num,
+    focus: num,
+    endFocus: num,
+    roll: num,
+    iso: num,
+    temperature: num,
+    ev: num,
+    shutter: num,
+    motionSamples: int,
+    stabilize: num,
+    seed: int,
+    keepFov: bool,
+    lead: num,
+    headroom: num,
+    x: num,
+    y: num,
+    grain: num,
+    bloom: num,
+    halation: num,
+    diffusion: num,
+    fringe: num,
+    squeeze: num,
+    breathing: num,
+    readout: num,
+    flare: num,
+    freeze: num,
+    moves: {
+      ...arr,
+      items: {
+        type: "object",
+        properties: {
+          name: choice(Object.keys(moves)),
+          amount: num,
+          start: num,
+          end: num,
+          duration: num,
+          ease: choice(["Smooth", "Linear", "In", "Out"]),
+        },
+        required: ["name"],
+        additionalProperties: false,
+      },
+    },
+  },
+);
+tool(
+  "camera_curve",
+  "Replace Bézier path keys. at is normalized 0–1, handles are absolute world positions. Empty list restores the base path.",
+  {
+    ...shot,
+    keys: {
+      ...arr,
+      items: {
+        type: "object",
+        properties: {
+          at: num,
+          pos: vec,
+          aim: vec,
+          in: vec,
+          out: vec,
+          aimIn: vec,
+          aimOut: vec,
+          lens: num,
+          focus: num,
+          roll: num,
+        },
+        required: ["at", "pos", "aim"],
+        additionalProperties: false,
+      },
+    },
+  },
+  ["keys"],
+);
+tool(
+  "camera_sample",
+  "Get evaluated camera intrinsics, transforms, screen anchors and model direction at a shot-local time in seconds.",
+  { ...shot, seconds: num, width: int },
+  [],
+  true,
+);
+tool(
+  "camera_take",
+  "Save or recall a named non-destructive camera variant. Does not duplicate scene geometry or audio.",
+  { ...shot, name: str, action: choice(["Save", "Restore", "Delete"]) },
+  ["name", "action"],
+);
+tool(
+  "camera_review",
+  "Find first risky frame for focus, axis, composition, occlusion, collision and speed. Read-only.",
+  {},
+  [],
+  true,
+);
+tool(
+  "camera_coverage",
+  "Create named framing alternatives in the shot’s take library while keeping its current camera. Does not change timeline duration.",
+  { ...actor, frames: { ...arr, items: choice(Object.keys(framing)) } },
+  ["frames"],
+);
+tool(
+  "passes_export",
+  "Write the whole sequence as RGB, depth, IDs, camera matrices, geometric vectors, estimated image flow and validity masks. Defaults to 640 px wide.",
+  { width: int },
+);
 function compact(v) {
   return JSON.parse(
     JSON.stringify(v, (k, x) =>
@@ -275,6 +453,59 @@ async function call(name, args) {
   let { shot = 0, actor, revision: expected, ...fields } = args;
   if (expected != null && expected !== revision)
     throw Error("Stale revision. Call project_read.");
+  if (name === "action_catalog")
+    return Object.fromEntries(
+      Object.entries(actions).map(([kind, defaults]) => [
+        kind,
+        {
+          defaults,
+          units: "meters and seconds",
+          bounds: Object.fromEntries(
+            Object.keys(defaults).map((k) => [k, limits(kind, k)]),
+          ),
+        },
+      ]),
+    );
+  if (name === "action_sample") {
+    const s = p.shots[shot],
+      o = s?.items[actor],
+      sec = fields.seconds ?? 0;
+    if (!o?.action || !Number.isFinite(sec) || sec < 0 || sec > s.duration)
+      throw Error("Choose an action and a valid time");
+    const t = sceneTime(s, sec / s.duration);
+    return {
+      revision,
+      kind: o.action.kind,
+      duration: actionDuration(o.action),
+      contacts: contacts(o.action),
+      position: actionPosition(o, t),
+      state: motion(o, t),
+    };
+  }
+  if (name === "camera_catalog")
+    return fields.category
+      ? catalog[fields.category]
+      : Object.fromEntries(
+          Object.entries(catalog).map(([k, v]) => [k, Object.keys(v)]),
+        );
+  if (name === "camera_review") return report(p);
+  if (name === "camera_sample") {
+    let s = p.shots[shot],
+      w = fields.width ?? 1280;
+    if (!s || !w || (fields.seconds ?? 0) < 0 || fields.seconds > s.duration)
+      throw Error("Invalid shot, time or width");
+    return {
+      revision,
+      brief: brief(s, p),
+      camera: cameraData(
+        s,
+        (fields.seconds ?? 0) / s.duration,
+        p,
+        w,
+        Math.round(w / p.aspect.split(":").reduce((a, b) => a / b) / 2) * 2,
+      ),
+    };
+  }
   if (name === "project_read")
     return {
       revision,
@@ -286,7 +517,7 @@ async function call(name, args) {
     name === "frame_render" ||
     name === "continuity_check"
   )
-    return api("render", { ...fields, task: name });
+    return api("render", { ...fields, task: name, revision });
   let s = p.shots[shot],
     o = s?.items[actor];
   if (name === "annotation_read") return { revision, marks: s.marks };
@@ -318,15 +549,32 @@ async function call(name, args) {
     let { type = "Actor", pos = [0, 0, 0], ...other } = fields;
     s.items.push({ ...item(type), pos, end: [...pos], ...other });
     actor = s.items.length - 1;
+  } else if (name === "actor_action") {
+    assignAction(s, o, fields.kind, fields.options, fields.fit);
+    if (fields.frame && o.action) frameAction(s, p, actor);
+    if (fields.sound || s.audio?.some((c) => c.actionCue && c.actor === actor))
+      actionAudio(s, actor);
   } else if (name === "actor_animate" || name === "actor_set_pose") {
     if (name === "actor_set_pose" && o?.type !== "Actor")
       throw Error("Choose an Actor");
+    if (name === "actor_animate" || fields.pose) delete o.action;
     Object.assign(o, fields);
   } else if (name === "face_keyframe") {
     if (o?.type !== "Actor") throw Error("Choose an Actor");
     o.keys = [...(o.keys || []).filter((k) => k.at !== fields.at), fields].sort(
       (a, b) => a.at - b.at,
     );
+  } else if (name === "camera_direct" || name === "camera_curve") {
+    direct(s, p, { ...fields, actor });
+  } else if (name === "camera_take") {
+    take(s, fields.name, fields.action);
+  } else if (name === "camera_coverage") {
+    for (let frame of fields.frames) {
+      let variant = clone(s);
+      direct(variant, p, { framing: frame, actor: actor ?? 0, moves: [] });
+      take(variant, frame);
+      s.takes = variant.takes;
+    }
   } else if (name === "camera_follow_actor") {
     if (fields.enabled === false) delete s.follow;
     else s.follow = actor;
@@ -335,6 +583,7 @@ async function call(name, args) {
       fields.endLens = fields.lens;
     Object.assign(s, fields);
   } else if (name === "motion_path_apply") {
+    delete o.action;
     if (fields.mark != null) {
       let m = s.marks[fields.mark],
         a = s.items[m.object];
@@ -395,7 +644,7 @@ async function call(name, args) {
   };
 }
 const srv = new Server(
-  { name: "shotline", version: "2.0.0" },
+  { name: "shotline", version: "3.1.0" },
   { capabilities: { tools: {} } },
 );
 srv.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: specs }));

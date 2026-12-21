@@ -1,1 +1,1 @@
-{"type":"module","dependencies":{"@modelcontextprotocol/sdk":"1.32.3","playwright":"1.55.0"},"scripts":{"render":"node cli.js","start":"node server.js","mcp":"node mcp.js","test":"node test.js"}}
+{"type":"module","dependencies":{"@modelcontextprotocol/sdk":"1.32.3","playwright":"1.55.0"},"scripts":{"render":"node cli.js","start":"node server.js","mcp":"node mcp.js","test":"node action-test.js && node gait-test.js && node camera-test.js && node test.js"}}
