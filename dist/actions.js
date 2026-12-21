@@ -24,16 +24,22 @@ export const actions = {
   "Water entry": { height: 1, distance: 1.75 },
   "5 m platform": { height: 5, distance: 2.75 },
   Crawl: { steps: 10, period: 0.44 },
-  // Walk up to an unseen glass wall, one slow upright step, face pressed flat, then palms and frost.
+  // Walk up to an unseen glass wall, one upright step, face pressed flat, then palms and frost.
+  // bump 1: the step arrives at walking speed and rebounds (a real bump); stare: a pause looking at the
+  // empty air; touches: the hands search the glass in that many new places (slide gives the direction and
+  // how far), each leaving a frost handprint.
   "Glass bump": {
     distance: 2,
     steps: 3,
     period: 0.62,
     hesitate: 0.6,
     last: 0.25,
+    bump: 0,
     press: 1.2,
     back: 1,
+    stare: 0,
     palms: 1,
+    touches: 0,
     slide: 0,
     hold: 2,
     leave: 0,
@@ -59,6 +65,9 @@ export const ranges = {
   deploy: [0.5, 4, 0.05],
   hesitate: [0, 4, 0.05],
   last: [0.1, 0.5, 0.01],
+  bump: [0, 1, 1],
+  stare: [0, 4, 0.05],
+  touches: [0, 8, 1],
   press: [0, 6, 0.05],
   back: [0, 1, 1],
   palms: [0, 1, 1],
@@ -145,6 +154,8 @@ export function checkAction(o, seconds) {
     if (!["kind", "clock"].includes(k) && !Object.hasOwn(defaults, k))
       throw Error("Invalid action setting " + k);
   for (let k in defaults) {
+    // settings added after a project was saved take their defaults (which keep the old behaviour)
+    if (a[k] === undefined) a[k] = defaults[k];
     const [lo, hi, inc] = limits(a.kind, k),
       v = a[k];
     if (
@@ -174,6 +185,9 @@ export function checkAction(o, seconds) {
       );
     if (a.steps > 0 && P.stride > 0.9) throw Error("Add steps: strides over 0.9 m");
     if (a.steps > 0 && P.stride < 0.12) throw Error("Use fewer steps or a longer distance");
+    if (a.touches > 0 && !a.palms) throw Error("Touches need palms on the glass");
+    if (a.touches > 0 && a.hold / (a.touches + 0.4) < 0.45)
+      throw Error("Allow more hold time: about 0.45 s or more per touch");
   }
   if (a.skip >= duration({ ...a, skip: 0 }) && a.skip > 0)
     throw Error("Skip is past the end of the action");
@@ -216,7 +230,8 @@ export function contacts(a) {
   if (a.kind === "Glass bump") {
     const P = glassPlan(a);
     times.push(P.th + contactPhase(P) * (P.tf - P.th) - a.skip);
-    if (a.palms) times.push(P.tr - a.skip);
+    if (P.spots) for (const e of P.spots) times.push(e.t1 - a.skip);
+    else if (a.palms) times.push(P.tr - a.skip);
   }
   return times.filter((x) => x >= 0);
 }
@@ -642,6 +657,11 @@ export function turnLength(a, ns = 2) {
   const n = awaySteps(a);
   return turnTime(ns, a.period) + (n ? (n + 0.6) * a.period : 0);
 }
+// The carry of the last step: a slow lean that settles (smooth), or a bump that arrives at walking speed
+// and stops dead on the glass.
+const carry = (v, bump) => (bump ? v ** 1.4 : smooth(v));
+// The head snaps back on a bump and settles: 0..1.
+const jolt = (dt) => (dt < 0 ? 0 : dt < 0.08 ? dt / 0.08 : exp(-(dt - 0.08) / 0.28));
 // Fraction of the final step at which the face first touches the glass.
 function contactPhase(P) {
   const need = P.G - FACE_PRESSED - (P.Z0 + P.last),
@@ -652,7 +672,7 @@ function contactPhase(P) {
     hi = 1;
   for (let i = 0; i < 30; i++) {
     const mid = (lo + hi) / 2;
-    if (head(smooth(mid)) < P.G - FACE_FREE) lo = mid;
+    if (head(carry(mid, P.bump)) < P.G - FACE_FREE) lo = mid;
     else hi = mid;
   }
   return hi;
@@ -669,16 +689,57 @@ export function glassPlan(a, S = 1) {
     last = front;
     Z0 = 0;
   }
-  const tw = n ? (n + 0.6) * a.period : 0,
+  const bump = a.bump ? 1 : 0,
+    nt = a.palms ? a.touches || 0 : 0,
+    tw = n ? (n + 0.6) * a.period : 0,
     th = tw + a.hesitate,
-    tf = th + 1.8 * a.period,
+    tf = th + (bump ? 1 : 1.8) * a.period,
     tp = tf + a.press,
     tb = tp + (a.back ? a.period + 0.2 : 0),
-    tr = tb + (a.palms ? 0.7 : 0),
+    ts = tb + (a.stare || 0),
+    tr = ts + (a.palms ? (nt ? 1.25 : 0.7) : 0),
     tl = tr + (a.palms ? a.hold : 0),
     tdown = tl + (a.leave && a.palms ? 0.5 : 0),
     end = tdown + (a.leave ? turnLength(a, 2) : 0);
-  return { G, n, last, Z0, stride: n ? Z0 / n : 0, tw, th, tf, tp, tb, tr, tl, tdown, end };
+  const P = { G, n, last, Z0, stride: n ? Z0 / n : 0, bump, tw, th, tf, tp, tb, ts, tr, tl, tdown, end };
+  if (nt) glassSearch(P, a, S, nt);
+  return P;
+}
+// The search: one hand reaches first, slowly, fingertips then palm; the other follows; then the hands
+// take turns to lift, move and land in nt new places, higher and lower, moving along the glass in the
+// direction of slide (|slide| = how far the search goes), the body sidestepping after them.
+// Spots are [x, y] in the action's opening frame (+X the actor's left); body moves are root x.
+function glassSearch(P, a, S, nt) {
+  const dir = a.slide < 0 ? -1 : 1,
+    W = abs(a.slide) / S,
+    lead = dir,
+    H = [1.62, 1.26, 1.52, 1.34, 1.58, 1.3, 1.46, 1.38],
+    sp = a.hold / (nt + 0.4),
+    mv = min(0.42, 0.7 * sp),
+    spots = [
+      { k: lead, x: lead * 0.17, y: 1.42, t0: P.ts, t1: P.ts + 0.8, first: true },
+      { k: -lead, x: -lead * 0.22, y: 1.48, t0: P.ts + 0.75, t1: P.ts + 1.25, first: true },
+    ],
+    body = [];
+  let bx = 0;
+  for (let i = 1; i <= nt; i++) {
+    const k = i % 2 ? lead : -lead,
+      c = dir * W * (i / nt),
+      t1 = P.tr + i * sp,
+      t0 = t1 - mv,
+      x = c + k * (k === lead ? 0.2 : 0.16),
+      to = 0.85 * c;
+    spots.push({ k, x, y: H[(i - 1) % H.length], t0, t1 });
+    if (abs(to - bx) > 0.04) body.push({ t0, t1, from: bx, to });
+    bx = to;
+  }
+  for (const e of spots) {
+    const at = body.reduce((v, b) => (e.t1 >= b.t1 ? b.to : v), 0);
+    e.look = Math.atan((e.x - at) / 0.55) * 0.7;
+  }
+  P.spots = spots;
+  P.body = body;
+  P.bodyEnd = bx;
 }
 const rotY = ([x, y, z], q) => [x * cos(q) + z * sin(q), y, -x * sin(q) + z * cos(q)];
 // A straight walk from (ox, oz) along heading th: n strides and an optional closing step.
@@ -792,33 +853,100 @@ function blocking(o, t) {
         const v = clamp((time - P.th) / (P.tf - P.th)),
           step = clamp(v / 0.75),
           heel = 0.38 * smooth((v - 0.3) / 0.7);
-        let lean = smooth(v),
+        let lean = carry(v, P.bump),
           away = 0;
         feet[front][1] = Z0 + P.last * smooth(step);
         feet[front][2] = 0.05 * sin(PI * step);
         if (time >= P.tp && a.back) {
-          const b = clamp((time - P.tp) / (P.tb - P.tp));
-          away = smooth(b);
-          feet[front][1] = Z0 + P.last * (1 - away);
-          feet[front][2] = 0.04 * sin(PI * b);
+          const b = clamp((time - P.tp) / (P.tb - P.tp)),
+            // a bump rebounds at once and the foot follows a moment later
+            fb = P.bump ? clamp((b - 0.1) / 0.9) : b;
+          away = P.bump ? 1 - (1 - b) ** 2.4 : smooth(b);
+          feet[front][1] = Z0 + P.last * (1 - smooth(fb));
+          feet[front][2] = 0.04 * sin(PI * fb);
           lean = 1 - away;
-          if (b > 0 && b < 1) (swing = front), (u = b);
+          if (fb > 0 && fb < 1) (swing = front), (u = fb);
         } else if (v > 0 && v < 0.75) (swing = front), (u = step);
         rz = Z0 + reach * lean;
         m.pitch = tilt * lean;
+        if (P.bump && time >= P.tp) {
+          // the head snaps back and the straight body rocks back from the ankles, then both settle
+          const j = jolt(time - P.tp);
+          m.nod = -0.55 * j;
+          m.pitch -= 0.05 * j;
+        }
         feet[-front][4] = heel * (1 - away);
       }
-      rootXZ = [0, rz];
+      // sidesteps along the glass while searching: the foot on that side first, then the other
+      let bx = 0;
+      if (P.body)
+        for (const b of P.body) {
+          if (time >= b.t1) {
+            bx = b.to;
+            continue;
+          }
+          if (time > b.t0) {
+            const q = (time - b.t0) / (b.t1 - b.t0),
+              lead = b.to > b.from ? 1 : -1;
+            for (const k of [-1, 1]) {
+              const f = clamp(k === lead ? q / 0.6 : (q - 0.4) / 0.6);
+              feet[k][0] = b.from + (b.to - b.from) * smooth(f) + k * 0.106;
+              feet[k][2] = 0.04 * sin(PI * f);
+              if (f > 0 && f < 1) (swing = k), (u = f);
+            }
+            bx = (feet[-1][0] + feet[1][0]) / 2;
+            break;
+          }
+          bx = b.from;
+          break;
+        }
+      if (P.body && !(swing && feet[swing][2] > 0))
+        for (const k of [-1, 1]) if (time >= P.ts) feet[k][0] = bx + k * 0.106;
+      rootXZ = [bx, rz];
       const headZ = rz + 0.716 * Math.sin(m.pitch);
       press = clamp((headZ - (P.G - FACE_FREE)) / (FACE_FREE - FACE_PRESSED));
-      if (a.palms && time >= P.tb) {
-        const up = smooth((time - P.tb) / 0.7),
+      if (a.palms && P.spots && time >= P.ts) {
+        const down = a.leave ? smooth((time - P.tl) / 0.5) : 0;
+        hands = {};
+        for (const k of [-1, 1]) {
+          const mine = P.spots.filter((e) => e.k === k);
+          let h = { x: k * 0.2, y: 1.4, lift: 0, up: 0, palm: 0 };
+          for (let i = 0; i < mine.length; i++) {
+            const e = mine[i];
+            if (time < e.t0) break;
+            const q = clamp((time - e.t0) / (e.t1 - e.t0));
+            if (e.first) {
+              // reaching out, unsure: fingertips find the glass, then the palm lies flat
+              h = { x: e.x, y: e.y, lift: 0.03 * (1 - smooth(q)), up: smooth(q), palm: smooth((q - 0.55) / 0.45) };
+            } else {
+              const p = mine[i - 1],
+                w = smooth(q);
+              h = { x: p.x + (e.x - p.x) * w, y: p.y + (e.y - p.y) * w, lift: 0.07 * sin(PI * q), up: 1, palm: 1 - 0.35 * sin(PI * q) };
+            }
+          }
+          h.up *= 1 - down;
+          h.palm *= 1 - down;
+          hands[k] = h;
+        }
+        let look = 0;
+        for (const e of P.spots) {
+          if (time >= e.t1) look = e.look;
+          else if (time > e.t0) {
+            look += (e.look - look) * smooth((time - e.t0) / (e.t1 - e.t0));
+            break;
+          }
+        }
+        head = look * (1 - down);
+      } else if (a.palms && time >= P.ts) {
+        const up = smooth((time - P.ts) / 0.7),
           down = a.leave ? smooth((time - P.tl) / 0.5) : 0,
-          slide = (a.slide / S) * smooth((time - P.tr) / max(0.01, a.hold));
-        hands = { up: up * (1 - down), slide, contact: up > 0.97 && down < 0.03 };
+          slide = (a.slide / S) * smooth((time - P.tr) / max(0.01, a.hold)),
+          v = up * (1 - down);
+        hands = { [-1]: { x: -0.2 + slide, y: 1.4, lift: 0, up: v, palm: smooth((v - 0.4) / 0.6) } };
+        hands[1] = { ...hands[-1], x: 0.2 + slide };
       }
       if (a.leave && time >= P.tdown) {
-        const w = turnWalk(time - P.tdown, a, 2, 0, rz, 0, (a.turn * PI) / 180);
+        const w = turnWalk(time - P.tdown, a, 2, P.bodyEnd || 0, rz, 0, (a.turn * PI) / 180);
         ({ feet, swing, u } = w);
         rootXZ = w.root;
         m.twist = w.twist;
@@ -841,17 +969,25 @@ function blocking(o, t) {
     let swingArm = swing ? (k === swing ? -1 : 1) * 0.16 * sin(PI * u) : 0;
     let hand = rotY([0.25 * k, 0.73, 0.09 + swingArm], m.twist);
     let palm = 0;
-    if (hands && hands.up > 0) {
-      const glassZ = P.G - m.root[2] - 0.045,
-        target = [k * 0.2 + hands.slide, 1.4, glassZ];
-      hand = hand.map((x, j) => x + (target[j] - x) * hands.up);
-      palm = smooth((hands.up - 0.4) / 0.6);
+    const H = hands && hands[k];
+    if (H && H.up > 0) {
+      const target = [H.x - m.root[0], H.y, P.G - m.root[2] - 0.045 - H.lift];
+      hand = hand.map((x, j) => x + (target[j] - x) * H.up);
+      palm = H.palm;
     }
     m.limbs.push({ k, foot, hand, locked: lift < 0.002, yaw: yaw || 0, pitch, palm });
   }
   // Frost: a handprint where each palm lands, then more prints every 3 cm as a palm slides; each
   // frosts outward with age. [x, y, z, size, shape, spread] in the action's opening frame.
-  if (glass && a.palms && time > P.tr) {
+  if (glass && P.spots && time > P.spots[0].t1) {
+    // the search: one print where each palm lands, kept
+    m.frost = P.spots
+      .filter((e) => time >= e.t1 && !(a.leave && e.t1 > P.tl))
+      .map((e) => {
+        const spread = 1 - exp(-(time - e.t1) / 1.8);
+        return [e.x, e.y + 0.07, P.G + 0.004, 0.36 * (1 + 0.9 * spread), -e.k, spread];
+      });
+  } else if (glass && a.palms && time > P.tr) {
     m.frost = [];
     const end = a.leave ? min(time, P.tl) : time;
     let last = null;

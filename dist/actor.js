@@ -432,6 +432,7 @@ export function actor(g, o = {}) {
         f = faceAt(o, t);
       if (state.press != null) f.press = max(f.press || 0, state.press);
       if (state.look) f.turn = max(-1, min(1, (f.turn || 0) + state.look));
+      if (state.nod) f.nod = max(-1, min(1, (f.nod || 0) + state.nod));
       poseRig(body, limbs, state);
       animate(f, seconds, voice);
       g.stage?.(state);

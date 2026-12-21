@@ -65,6 +65,11 @@ registration.
     (draw back), `palms` (both palms flat on the glass, fingers up), `hold` with `slide` (feel along it, meters,
     + = actor's left), then optionally `leave` (lower hands, turn `turn` degrees head first, walk `away`). Frost grows
     only from palm contact (handprints that frost outward); the glass is never drawn, only a guide line in the top view.
+    For a real walk-into-glass, use `bump` 1 (arrives at walking speed, stops dead, the head snaps back, the body rocks
+    back from the ankles), `press` about 0.2, `back` 1, `stare` (pause looking at the empty air), and `touches` N for
+    the discovery: one hand first, fingertips then palm, then N landings in new places, higher and lower, sidestepping
+    toward `slide` (|slide| = how far); `hold` = the search time, about 0.6 s per touch. A held slow press reads as
+    leaning on the glass, not as bumping into it. Missing settings in older projects take their defaults (off).
   - **Turn**: head first, then shoulders and hips with `steps` small steps; optional `away`.
   - Both take `skip` (seconds into the action at the shot's start): give the same action to the actor in every shot
     of a sequence with `skip` = the shot's start, and the performance continues across the cuts. Set the shot's

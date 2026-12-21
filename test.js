@@ -68,6 +68,15 @@ try {
     const late = await call("action_sample", { actor: 0, seconds: 4.4 });
     assert(late.state.press > 0.999);
     assert(late.contacts.length === 2);
+    // a real bump, then the hands search the glass in three more places
+    await call("actor_action", {
+      actor: 0,
+      kind: "Glass bump",
+      options: { distance: 1.4, steps: 2, bump: 1, press: 0.2, stare: 0.4, touches: 3, slide: -0.6, hold: 1.8 },
+    });
+    const search = await call("action_sample", { actor: 0, seconds: 7.4 });
+    assert.equal(search.contacts.length, 6);
+    assert(search.state.frost.length === 5);
   }
   await call("actor_action", { actor: 0, kind: "None" });
   await call("actor_set_pose", { actor: 0, pose: "Wave" });
