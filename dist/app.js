@@ -1006,12 +1006,26 @@ function actPanel(s) {
       steps: "Steps",
       cycles: "Cycles",
       count: "Count",
+      hesitate: "Hesitate · s",
+      last: "Last step · m",
+      press: "Face pressed · s",
+      back: "Draw back (0/1)",
+      palms: "Palms on glass (0/1)",
+      slide: "Palms slide · m",
+      hold: "Palms hold · s",
+      leave: "Turn away (0/1)",
+      turn: "Turn · °",
+      away: "Walk away · m",
+      skip: "Start into action · s",
     };
+    if (a.kind === "Glass bump") labels.distance = "Glass at · m";
     for (const k of Object.keys(actions[a.kind])) {
       if (a.kind === "5 m platform" && k === "height") continue;
       h += control(labels[k], a[k], ...limits(a.kind, k), (v) => {
         a[k] = v;
-        s.duration = Math.max(s.duration, actionDuration(a));
+        // Glass bump and Turn run across cuts (skip): the shot keeps its cut length.
+        if (!["Glass bump", "Turn"].includes(a.kind))
+          s.duration = Math.max(s.duration, actionDuration(a));
         if (s.audio?.some((c) => c.actionCue && c.actor === idx))
           actionAudio(s, idx);
       });

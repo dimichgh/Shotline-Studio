@@ -19,6 +19,7 @@ export const lookKeys = {
   shoes: "color",
   scarf: "color?",
   hat: "color?",
+  gloves: "color?",
   hairStyle: hairStyles,
   build: builds,
   freckles: "bool",
@@ -35,6 +36,7 @@ export const defaultLook = {
   shoes: "#151924",
   scarf: null,
   hat: null,
+  gloves: null,
   hairStyle: "Short",
   build: "Male",
   freckles: true,
@@ -80,6 +82,25 @@ export function resolveLook(o) {
   const l = o.look || {};
   return { ...defaultLook, ...(lookPresets[l.preset] || {}), ...l };
 }
+// Shots grouped by scene label (unlabeled shots form one scene); for each named actor, the looks seen.
+export function wardrobe(p) {
+  const scenes = {};
+  p.shots.forEach((s, i) => {
+    const key = s.scene || "(unlabeled)";
+    for (const o of s.items) {
+      if (o.type !== "Actor" || !o.name) continue;
+      const look = JSON.stringify(resolveLook(o)),
+        cast = ((scenes[key] ??= {})[o.name] ??= {});
+      (cast[look] ??= []).push(i);
+    }
+  });
+  const issues = [];
+  for (const [scene, cast] of Object.entries(scenes))
+    for (const [name, looks] of Object.entries(cast))
+      if (Object.keys(looks).length > 1)
+        issues.push({ scene, name, looks: Object.entries(looks).map(([l, shots]) => ({ shots, look: JSON.parse(l) })) });
+  return { scenes: Object.fromEntries(Object.entries(scenes).map(([k, c]) => [k, Object.keys(c)])), issues };
+}
 export const lookSignature = (o) =>
   o.type === "Actor" && o.look ? JSON.stringify(resolveLook(o)) : null;
 
@@ -92,6 +113,8 @@ export function verifyWorld(p) {
   };
   const color = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
   for (const s of p.shots) {
+    // scene: an optional label grouping shots of one place and time (one wardrobe per scene)
+    if (s.scene != null) ok(typeof s.scene === "string" && s.scene.length <= 80, "scene label");
     if (s.street != null) {
       const st = s.street;
       ok(typeof st === "object" && !Array.isArray(st), "street");

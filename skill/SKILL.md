@@ -25,7 +25,8 @@ for the full tool list and the camera lab; this page is the working method.
 | A still / a contact sheet | `sl frame 4.3 --out f.png`, `sl sheet 1.2,4.3,6.9 --cols 3 --out s.jpg` |
 | The animatic with sound | `sl animatic --out film.mp4` (a 17.8 s, 1280 px cut renders in about 6 s) |
 | References for a video model | `sl refs --out dir` (manifest.json + first/last/depth/mask per shot) |
-| Camera risks | `sl review` |
+| Camera risks | `sl review` (the axis check pairs each shot's first two actors: order items so the leads come first) |
+| One wardrobe per scene | `sl wardrobe` (label shots with `scene`; reports a named actor whose look changes inside a scene) |
 | After editing `dist/*.js` or the server | `sl restart`, then tell the user to reload the editor tab |
 
 Add `--file project.json` to `frame`, `sheet`, `animatic`, `refs`, `review` to render a file in a private headless
@@ -50,22 +51,26 @@ registration.
   segment), `yaw/endYaw`, `scale` (1 = eye at 1.64 m), `name`, `pose` (Idle, Walk, Run, Point, Wave, Reach, Crouch,
   Hands up, Palms), `mood` + `face` + `keys` (face keyframes at normalized time), `look`.
 - **Looks** (`actor_look`): `{preset: "Mila"|"Nik"|"Default", ...overrides}`; fields skin, hair, eyes, coat, trim,
-  trousers, shoes, scarf (or null), hat (beret, or null), hairStyle Short|Long|Bun, build Male|Female, freckles,
-  earrings, coatLength 0.6 (jacket) to 1.25 (mid-calf). Colors are `#rrggbb`.
+  trousers, shoes, scarf (or null), hat (beret, or null), gloves (or null = bare hands), hairStyle Short|Long|Bun,
+  build Male|Female, freckles, earrings, coatLength 0.6 (jacket) to 1.25 (mid-calf). Colors are `#rrggbb`. Define a
+  look once per scene in the generator and reuse it in every shot of the scene; label shots with `scene`.
 - Face channels (-1..1): smile jaw purse brow inner asym squint wide blink lookX lookY tilt turn nod cheek flare winkL
   winkR sneer lipPress, and **press** (0..1: the front of the face flattens and spreads against a plane, as on glass).
 - One **body action** per actor per shot (`actor_action`, `action_catalog` for defaults and bounds). Besides the
   stunt set (stairs, sprint, jump, throw, fights, parachute...):
   - **Glass bump**: walk `steps` toward an invisible glass `distance` m ahead, stop, `hesitate`, one slow upright
-    step (`last`); the front toes stop 1 cm short of the glass and the step carries the whole body in from the ankles
-    (back heel rising, never a bend at the waist) until the face meets the glass and `press`es flat; then `back`
+    step (`last`); the front toes stop 1 cm short of the glass (upright, toes reach further than the nose), the
+    pelvis comes over the front foot and the straight body tilts about 4 degrees from the ankle, back heel rising,
+    never a bend at the waist, until the face meets the glass and `press`es flat; then `back`
     (draw back), `palms` (both palms flat on the glass, fingers up), `hold` with `slide` (feel along it, meters,
     + = actor's left), then optionally `leave` (lower hands, turn `turn` degrees head first, walk `away`). Frost grows
     only from palm contact (handprints that frost outward); the glass is never drawn, only a guide line in the top view.
   - **Turn**: head first, then shoulders and hips with `steps` small steps; optional `away`.
   - Both take `skip` (seconds into the action at the shot's start): give the same action to the actor in every shot
     of a sequence with `skip` = the shot's start, and the performance continues across the cuts. Set the shot's
-    `duration` yourself and keep `fit` false, or the shot stretches to the whole action.
+    `duration` yourself and keep `fit` false, or the shot stretches to the whole action (the editor keeps their
+    shots at the cut length when options change).
+  - Use the camera lab's eye focus on close-ups of a moving face: `cine: {focusMode: "Eye", subject: <item>}`.
 - Audio: Music/Dialogue/Ambience/Foley/Effects cues; a song window embeds as a Music `File` cue with a
   `data:audio/wav;base64,` source on shot 0 and plays across the cuts (crop the window with ffmpeg first).
 

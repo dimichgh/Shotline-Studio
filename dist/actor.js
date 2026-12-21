@@ -388,12 +388,13 @@ export function actor(g, o = {}) {
     ell(b, coat, 0, -0.122, 0, 0.071, 0.185, 0.076);
     ell(b, trim, 0, -0.24, 0, 0.062, 0.018, 0.065);
     // The hand hangs from a wrist so it can lie flat on a surface (palms on glass).
-    let wrist = node(b, 0, -0.31, 0);
-    ell(wrist, skin, 0, -0.009, 0, 0.047, 0.065, 0.031);
+    let wrist = node(b, 0, -0.31, 0),
+      hand = L.gloves ? hex(L.gloves) : skin;
+    ell(wrist, hand, 0, -0.009, 0, 0.047, 0.065, 0.031);
     for (let digit = 0; digit < 4; digit++) {
       let finger = ell(
         wrist,
-        skin,
+        hand,
         (digit - 1.5) * 0.021,
         -0.08 + Math.abs(digit - 1) * 0.008,
         0.007,
@@ -406,7 +407,7 @@ export function actor(g, o = {}) {
     }
     ell(
       wrist,
-      skin,
+      hand,
       -k * 0.046,
       -0.023,
       0.019,

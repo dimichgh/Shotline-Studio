@@ -644,13 +644,15 @@ export function turnLength(a, ns = 2) {
 }
 // Fraction of the final step at which the face first touches the glass.
 function contactPhase(P) {
-  const reach = P.G - FACE_PRESSED - P.Z0,
-    need = (P.G - FACE_FREE - P.Z0) / reach;
+  const need = P.G - FACE_PRESSED - (P.Z0 + P.last),
+    shift = need * 0.54,
+    tilt = Math.asin(Math.min(0.2, (need - shift) / 0.716)),
+    head = (u) => P.Z0 + (P.last + shift) * u + 0.716 * Math.sin(tilt * u);
   let lo = 0,
     hi = 1;
   for (let i = 0; i < 30; i++) {
     const mid = (lo + hi) / 2;
-    if (smooth(mid) < need) lo = mid;
+    if (head(smooth(mid)) < P.G - FACE_FREE) lo = mid;
     else hi = mid;
   }
   return hi;
@@ -779,7 +781,13 @@ function blocking(o, t) {
       const side = (k) => [k * 0.106, Z0, 0, 0, 0];
       feet = { [-1]: side(-1), [1]: side(1) };
       let rz = Z0;
-      const reach = P.G - FACE_PRESSED - Z0;
+      // The face must end 11 cm or so past the front ankle (toes reach further than the nose). Half of that
+      // comes from the pelvis moving over the front foot, half from the straight body tilting a few degrees
+      // from the ankle (torso aligned with the legs): it reads upright, never as a bow.
+      const need = P.G - FACE_PRESSED - (Z0 + P.last),
+        shift = need * 0.54,
+        tilt = Math.asin(Math.min(0.2, (need - shift) / 0.716)),
+        reach = P.last + shift;
       if (time >= P.th) {
         const v = clamp((time - P.th) / (P.tf - P.th)),
           step = clamp(v / 0.75),
@@ -797,10 +805,12 @@ function blocking(o, t) {
           if (b > 0 && b < 1) (swing = front), (u = b);
         } else if (v > 0 && v < 0.75) (swing = front), (u = step);
         rz = Z0 + reach * lean;
+        m.pitch = tilt * lean;
         feet[-front][4] = heel * (1 - away);
       }
       rootXZ = [0, rz];
-      press = clamp((rz - (P.G - FACE_FREE)) / (FACE_FREE - FACE_PRESSED));
+      const headZ = rz + 0.716 * Math.sin(m.pitch);
+      press = clamp((headZ - (P.G - FACE_FREE)) / (FACE_FREE - FACE_PRESSED));
       if (a.palms && time >= P.tb) {
         const up = smooth((time - P.tb) / 0.7),
           down = a.leave ? smooth((time - P.tl) / 0.5) : 0,

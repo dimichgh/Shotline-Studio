@@ -12,6 +12,7 @@
 //   sl animatic --out film.mp4 [--width W] [--marked] [--file project.json]
 //   sl refs --out dir [--file project.json]      AI reference pack, unpacked (first/last frames, depth, masks)
 //   sl review [--file project.json]    camera_review: focus, axis, composition, occlusion, speed
+//   sl wardrobe [--file project.json]  each named actor must keep one look within a scene (shot.scene label)
 //   sl restart                         restart the service after changing dist/*.js or server code
 //   sl open                            open the live editor in the browser
 //
@@ -117,7 +118,7 @@ async function frameTo(sec, width, file, opts = {}) {
 
 try {
   if (cmd === "help" || cmd === "--help") {
-    console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 19).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+    console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 20).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
   } else if (cmd === "status") {
     await ensure();
     const i = await info(),
@@ -189,6 +190,11 @@ try {
   } else if (cmd === "review") {
     if (flags.file) out(JSON.parse(cli("review", resolve(flags.file))));
     else out(await call("camera_review"));
+  } else if (cmd === "wardrobe") {
+    const { wardrobe } = await import(join(STUDIO, "dist/world.js"));
+    const p = flags.file ? JSON.parse(readFileSync(resolve(flags.file), "utf8")) : (await ensure(), (await api("live")).project);
+    const w = wardrobe(p);
+    out({ ok: !w.issues.length, ...w });
   } else if (cmd === "restart") {
     let pids = "";
     try {
