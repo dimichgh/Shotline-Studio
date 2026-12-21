@@ -27,7 +27,8 @@ export const actions = {
   // Walk up to an unseen glass wall, one upright step, face pressed flat, then palms and frost.
   // bump 1: the step arrives at walking speed and rebounds (a real bump); stare: a pause looking at the
   // empty air; touches: the hands search the glass in that many new places (slide gives the direction and
-  // how far); push: seconds leaning in with a braced foot; frost 0: nothing ever shows on the glass.
+  // how far); push: seconds leaning in with a braced foot; spread: without touches, the palms slide apart to
+  // both sides, that far each, to see whether the glass ends anywhere; frost 0: nothing ever shows on the glass.
   "Glass bump": {
     distance: 2,
     steps: 3,
@@ -43,6 +44,7 @@ export const actions = {
     slide: 0,
     hold: 2,
     push: 0,
+    spread: 0,
     frost: 1,
     leave: 0,
     turn: 90,
@@ -71,6 +73,7 @@ export const ranges = {
   stare: [0, 4, 0.05],
   touches: [0, 8, 1],
   push: [0, 4, 0.05],
+  spread: [0, 0.8, 0.01],
   frost: [0, 1, 1],
   press: [0, 6, 0.05],
   back: [0, 1, 1],
@@ -711,6 +714,20 @@ export function glassPlan(a, S = 1) {
   return P;
 }
 const lead0 = (a) => (a.slide < 0 ? -1 : 1);
+// Palms on the glass without touches: both land shoulder-width apart, then slide together toward slide or,
+// with spread, apart to both sides in two moves with a catch between them, as a person feels whether a wall
+// ends anywhere. Both stay on one plane; a spread is limited to what the arms reach without locking.
+function palmsAt(a, S, P, tau) {
+  const q = clamp((tau - P.tr) / max(0.01, a.hold));
+  if (!(a.spread > 0)) return { x: { [-1]: -0.2 + (a.slide / S) * smooth(q), [1]: 0.2 + (a.slide / S) * smooth(q) }, y: 1.4, q, w: 0 };
+  const w = q < 0.45 ? 0.55 * smooth(q / 0.45) : q < 0.58 ? 0.55 : 0.55 + 0.45 * smooth((q - 0.58) / 0.42),
+    // the hands go out and a little down, chest height at the end, never a T-pose
+    y = 1.35 - 0.13 * w,
+    dz = P.G - P.Z0 - 0.045 - 0.02,
+    most = 0.229 + sqrt(max(0, 0.6 ** 2 - dz ** 2 - (y - 1.344) ** 2)) - 0.2,
+    out = min(a.spread / S, most) * w;
+  return { x: { [-1]: -0.2 - out, [1]: 0.2 + out }, y, q, w };
+}
 // The search, as a person feels for a wall in the dark: one hand reaches first and pauses just short,
 // then fingertips, then the palm; the other joins on its own side; then both hands lift a little and land
 // together somewhere new along the glass (toward slide, |slide| = how far), a little higher or lower, the
@@ -973,10 +990,18 @@ function blocking(o, t) {
       } else if (a.palms && time >= P.ts) {
         const up = smooth((time - P.ts) / 0.7),
           down = a.leave ? smooth((time - P.tl) / 0.5) : 0,
-          slide = (a.slide / S) * smooth((time - P.tr) / max(0.01, a.hold)),
+          at = palmsAt(a, S, P, time),
           v = up * (1 - down);
-        hands = { [-1]: { x: -0.2 + slide, y: 1.4, lift: 0, up: v, palm: smooth((v - 0.4) / 0.6) } };
-        hands[1] = { ...hands[-1], x: 0.2 + slide };
+        hands = {};
+        for (const k of [-1, 1]) hands[k] = { x: at.x[k], y: at.y, lift: 0, up: v, palm: smooth((v - 0.4) / 0.6) };
+        if (a.spread > 0) {
+          // the eyes follow one hand out, then the other; she leans in a little, arms wide on the glass
+          const l = lead0(a),
+            first = smooth(at.q / 0.35),
+            second = smooth((at.q - 0.5) / 0.4);
+          head = 0.55 * l * (first - 2 * second) * (1 - down);
+          m.pitch += 0.02 * v;
+        }
       }
       if (a.leave && time >= P.tdown) {
         const w = turnWalk(time - P.tdown, a, 2, P.bodyEnd || 0, rz, 0, (a.turn * PI) / 180);
@@ -1040,12 +1065,12 @@ function blocking(o, t) {
     const end = a.leave ? min(time, P.tl) : time;
     let last = null;
     for (let tau = P.tr; tau <= end + 1e-6; tau += 0.04) {
-      const sl = (a.slide / S) * smooth((tau - P.tr) / max(0.01, a.hold));
-      if (last !== null && abs(sl - last) < 0.06) continue;
-      last = sl;
+      const at = palmsAt(a, S, P, tau);
+      if (last !== null && abs(at.x[1] - last[1]) < 0.06 && abs(at.x[-1] - last[-1]) < 0.06) continue;
+      last = at.x;
       const spread = 1 - exp(-(time - tau) / 1.8);
       for (const k of [-1, 1])
-        m.frost.push([k * 0.2 + sl, 1.47, P.G + 0.004, 0.36 * (1 + 0.9 * spread), -k, spread]);
+        m.frost.push([at.x[k], at.y + 0.07, P.G + 0.004, 0.36 * (1 + 0.9 * spread), -k, spread]);
     }
   }
   for (const l of m.limbs)

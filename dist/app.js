@@ -1012,6 +1012,7 @@ function actPanel(s) {
       stare: "Stare · s",
       touches: "Touches",
       push: "Push · s",
+      spread: "Spread · m",
       frost: "Frost (0/1)",
       press: "Face pressed · s",
       back: "Draw back (0/1)",
