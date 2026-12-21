@@ -76,7 +76,7 @@ try {
     });
     const search = await call("action_sample", { actor: 0, seconds: 7.4 });
     assert.equal(search.contacts.length, 6);
-    assert(search.state.frost.length === 5);
+    assert(search.state.frost.length >= 5);
   }
   await call("actor_action", { actor: 0, kind: "None" });
   await call("actor_set_pose", { actor: 0, pose: "Wave" });

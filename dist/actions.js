@@ -705,37 +705,41 @@ export function glassPlan(a, S = 1) {
   if (nt) glassSearch(P, a, S, nt);
   return P;
 }
-// The search: one hand reaches first, slowly, fingertips then palm; the other follows; then the hands
-// take turns to lift, move and land in nt new places, higher and lower, moving along the glass in the
-// direction of slide (|slide| = how far the search goes), the body sidestepping after them.
+// The search, as a person feels for a wall in the dark: one hand reaches first and pauses just short,
+// then fingertips, then the palm; the other follows; then the hand on the search side lifts and lands
+// somewhere new while the other slides along the glass after it, at chest to face height, in an uneven
+// rhythm, moving along the glass toward slide (|slide| = how far), the body sidestepping after them.
 // Spots are [x, y] in the action's opening frame (+X the actor's left); body moves are root x.
 function glassSearch(P, a, S, nt) {
   const dir = a.slide < 0 ? -1 : 1,
     W = abs(a.slide) / S,
     lead = dir,
-    H = [1.62, 1.26, 1.52, 1.34, 1.58, 1.3, 1.46, 1.38],
-    sp = a.hold / (nt + 0.4),
-    mv = min(0.42, 0.7 * sp),
+    H = [1.47, 1.31, 1.42, 1.35, 1.5, 1.33, 1.44, 1.37],
+    R = [0.85, 1.25, 0.95, 1.15, 0.9, 1.2, 1, 1.05],
+    unit = a.hold / (R.slice(0, nt).reduce((x, y) => x + y, 0) + 0.4),
     spots = [
-      { k: lead, x: lead * 0.17, y: 1.42, t0: P.ts, t1: P.ts + 0.8, first: true },
-      { k: -lead, x: -lead * 0.22, y: 1.48, t0: P.ts + 0.75, t1: P.ts + 1.25, first: true },
+      { k: lead, x: lead * 0.16, y: 1.38, t0: P.ts, t1: P.ts + 0.8, first: true },
+      { k: -lead, x: -lead * 0.2, y: 1.36, t0: P.ts + 0.78, t1: P.ts + 1.25, first: true },
     ],
     body = [];
-  let bx = 0;
+  let bx = 0,
+    t1 = P.tr;
   for (let i = 1; i <= nt; i++) {
     const k = i % 2 ? lead : -lead,
+      slide = k !== lead,
       c = dir * W * (i / nt),
-      t1 = P.tr + i * sp,
-      t0 = t1 - mv,
-      x = c + k * (k === lead ? 0.2 : 0.16),
+      gap = R[(i - 1) % R.length] * unit;
+    t1 += gap;
+    const t0 = t1 - (slide ? 0.8 * gap : min(0.45, 0.7 * gap)),
+      x = c + k * (k === lead ? 0.2 : 0.14),
       to = 0.85 * c;
-    spots.push({ k, x, y: H[(i - 1) % H.length], t0, t1 });
+    spots.push({ k, x, y: H[(i - 1) % H.length], t0, t1, slide });
     if (abs(to - bx) > 0.04) body.push({ t0, t1, from: bx, to });
     bx = to;
   }
   for (const e of spots) {
     const at = body.reduce((v, b) => (e.t1 >= b.t1 ? b.to : v), 0);
-    e.look = Math.atan((e.x - at) / 0.55) * 0.7;
+    e.look = Math.atan((e.x - at) / 0.5) * 0.95;
   }
   P.spots = spots;
   P.body = body;
@@ -916,12 +920,19 @@ function blocking(o, t) {
             if (time < e.t0) break;
             const q = clamp((time - e.t0) / (e.t1 - e.t0));
             if (e.first) {
-              // reaching out, unsure: fingertips find the glass, then the palm lies flat
-              h = { x: e.x, y: e.y, lift: 0.03 * (1 - smooth(q)), up: smooth(q), palm: smooth((q - 0.55) / 0.45) };
+              // reaching out, unsure: the hand stops just short, then fingertips find the glass, then the palm
+              const up = q < 0.6 ? 0.88 * smooth(q / 0.6) : 0.88 + 0.12 * smooth((q - 0.72) / 0.28);
+              h = { x: e.x, y: e.y, lift: 0.04 * (1 - up), up, palm: smooth((q - 0.72) / 0.28) };
             } else {
               const p = mine[i - 1],
                 w = smooth(q);
-              h = { x: p.x + (e.x - p.x) * w, y: p.y + (e.y - p.y) * w, lift: 0.07 * sin(PI * q), up: 1, palm: 1 - 0.35 * sin(PI * q) };
+              h = {
+                x: p.x + (e.x - p.x) * w,
+                y: p.y + (e.y - p.y) * w,
+                lift: e.slide ? 0 : 0.06 * sin(PI * q),
+                up: 1,
+                palm: e.slide ? 1 : 1 - 0.3 * sin(PI * q),
+              };
             }
           }
           h.up *= 1 - down;
@@ -937,6 +948,8 @@ function blocking(o, t) {
           }
         }
         head = look * (1 - down);
+        // a slight lean in toward the glass while searching
+        m.pitch += 0.025 * smooth((time - P.ts) / 0.8) * (1 - down);
       } else if (a.palms && time >= P.ts) {
         const up = smooth((time - P.ts) / 0.7),
           down = a.leave ? smooth((time - P.tl) / 0.5) : 0,
@@ -980,13 +993,26 @@ function blocking(o, t) {
   // Frost: a handprint where each palm lands, then more prints every 3 cm as a palm slides; each
   // frosts outward with age. [x, y, z, size, shape, spread] in the action's opening frame.
   if (glass && P.spots && time > P.spots[0].t1) {
-    // the search: one print where each palm lands, kept
-    m.frost = P.spots
-      .filter((e) => time >= e.t1 && !(a.leave && e.t1 > P.tl))
-      .map((e) => {
-        const spread = 1 - exp(-(time - e.t1) / 1.8);
-        return [e.x, e.y + 0.07, P.G + 0.004, 0.36 * (1 + 0.9 * spread), -e.k, spread];
-      });
+    // the search: a print where each palm lands, kept; a sliding palm leaves only a light smear (small,
+    // faint prints every 9 cm), never a band
+    m.frost = [];
+    const print = (x, y, k, at, smear = false) => {
+      const spread = (1 - exp(-(time - at) / 1.8)) * (smear ? 0.35 : 1);
+      m.frost.push([x, y + 0.07, P.G + 0.004, (smear ? 0.2 : 0.36) * (1 + 0.9 * spread), smear ? 0 : -k, spread]);
+    };
+    P.spots.forEach((e, i) => {
+      if (time < e.t0 || (a.leave && e.t1 > P.tl)) return;
+      if (e.slide) {
+        const p = P.spots.slice(0, i).reverse().find((f) => f.k === e.k),
+          n = max(1, ceil(Math.hypot(e.x - p.x, e.y - p.y) / 0.09));
+        for (let j = 1; j <= n; j++) {
+          const at = e.t0 + ((e.t1 - e.t0) * j) / n;
+          if (time < at) break;
+          const w = smooth(j / n);
+          print(p.x + (e.x - p.x) * w, p.y + (e.y - p.y) * w, e.k, at, j < n);
+        }
+      } else if (time >= e.t1) print(e.x, e.y, e.k, e.t1);
+    });
   } else if (glass && a.palms && time > P.tr) {
     m.frost = [];
     const end = a.leave ? min(time, P.tl) : time;
