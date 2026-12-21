@@ -24,6 +24,25 @@ export const actions = {
   "Water entry": { height: 1, distance: 1.75 },
   "5 m platform": { height: 5, distance: 2.75 },
   Crawl: { steps: 10, period: 0.44 },
+  // Walk up to an unseen glass wall, one slow upright step, face pressed flat, then palms and frost.
+  "Glass bump": {
+    distance: 2,
+    steps: 3,
+    period: 0.62,
+    hesitate: 0.6,
+    last: 0.25,
+    press: 1.2,
+    back: 1,
+    palms: 1,
+    slide: 0,
+    hold: 2,
+    leave: 0,
+    turn: 90,
+    away: 3,
+    skip: 0,
+  },
+  // Turn head first, then shoulders and hips with small steps; optionally walk away.
+  Turn: { turn: 120, steps: 2, period: 0.6, away: 0, skip: 0 },
 };
 export const ranges = {
   steps: [2, 40, 1],
@@ -38,8 +57,22 @@ export const ranges = {
   count: [1, 16, 1],
   cycles: [1, 32, 1],
   deploy: [0.5, 4, 0.05],
+  hesitate: [0, 4, 0.05],
+  last: [0.1, 0.5, 0.01],
+  press: [0, 6, 0.05],
+  back: [0, 1, 1],
+  palms: [0, 1, 1],
+  slide: [-1.5, 1.5, 0.01],
+  hold: [0, 10, 0.05],
+  leave: [0, 1, 1],
+  turn: [-180, 180, 1],
+  away: [0, 20, 0.05],
+  skip: [0, 120, 0.01],
 };
 export function limits(kind, key) {
+  if (kind === "Glass bump" && key === "steps") return [0, 16, 1];
+  if (kind === "Glass bump" && key === "distance") return [0.3, 15, 0.01];
+  if (kind === "Turn" && key === "steps") return [1, 8, 1];
   if (key === "height")
     return kind === "Parachute"
       ? [20, 150, 1]
@@ -75,6 +108,8 @@ function landing(a) {
 }
 export const water = (k) => k === "Water entry" || k === "5 m platform";
 export function duration(a) {
+  if (a.kind === "Glass bump") return glassPlan(a).end - a.skip;
+  if (a.kind === "Turn") return max(0.25, turnLength(a, a.steps) - a.skip);
   if (a.kind.startsWith("Stairs")) return (a.steps + 1) * a.period;
   if (a.kind === "Sprint") return a.finish + 0.4;
   if (water(a.kind))
@@ -129,6 +164,19 @@ export function checkAction(o, seconds) {
     throw Error("Increase finish time for this sprint distance");
   if (a.kind === "Parachute" && drop(a, a.deploy + 0.9) > a.height)
     throw Error("Allow more height for the canopy to open");
+  if (a.kind === "Glass bump") {
+    const P = glassPlan(a, o.scale);
+    if (a.steps === 0 && (P.last < 0.08 || P.last > 0.5))
+      throw Error(
+        "With steps 0 the glass must be one step away: distance " +
+          ((TOE + 0.01 + 0.25) * o.scale).toFixed(2) +
+          " m for a 0.25 m step",
+      );
+    if (a.steps > 0 && P.stride > 0.9) throw Error("Add steps: strides over 0.9 m");
+    if (a.steps > 0 && P.stride < 0.12) throw Error("Use fewer steps or a longer distance");
+  }
+  if (a.skip >= duration({ ...a, skip: 0 }) && a.skip > 0)
+    throw Error("Skip is past the end of the action");
   a.clock = seconds;
 }
 export function race(a, t) {
@@ -165,18 +213,25 @@ export function contacts(a) {
       times.push((i + 0.22) * a.period, (i + 0.63) * a.period);
   if (a.kind === "Fall") times.push(0.94);
   if (a.kind === "Throw") times.push(0.7);
-  return times;
+  if (a.kind === "Glass bump") {
+    const P = glassPlan(a);
+    times.push(P.th + contactPhase(P) * (P.tf - P.th) - a.skip);
+    if (a.palms) times.push(P.tr - a.skip);
+  }
+  return times.filter((x) => x >= 0);
 }
 export function actionPosition(o, t) {
   const r = motion(o, t).root,
     theta = (o.yaw * PI) / 180;
   return [
-    o.pos[0] + r[2] * o.scale * sin(theta),
+    o.pos[0] + (r[2] * sin(theta) + r[0] * cos(theta)) * o.scale,
     o.pos[1] + r[1] * o.scale,
-    o.pos[2] + r[2] * o.scale * cos(theta),
+    o.pos[2] + (r[2] * cos(theta) - r[0] * sin(theta)) * o.scale,
   ];
 }
 export function motion(o, t) {
+  if (o.action.kind === "Glass bump" || o.action.kind === "Turn")
+    return blocking(o, t);
   const a = o.action,
     K = a.kind,
     S = o.scale,
@@ -495,7 +550,10 @@ export function motion(o, t) {
   return m;
 }
 
-const downAxis = new V(0, -1, 0);
+const downAxis = new V(0, -1, 0),
+  yAxis = new V(0, 1, 0),
+  zAxis = new V(0, 0, 1),
+  xAxis = new V(1, 0, 0);
 export function torso(m) {
   const rotation = new Quaternion().setFromEuler(
     new Euler(m.pitch, m.twist, m.roll, "YXZ"),
@@ -534,6 +592,21 @@ export function poseRig(body, limbs, m) {
     const { a, b, leg, knee, foot, k } = limbs[i],
       l = m.limbs[i];
     solve(a, b, null, target(l.hand), new V(k * 0.52, -0.55, -1), 0.31, 0.345);
+    // Palm flat on a surface facing +Z of the opening frame: fingers up, turned by the body's twist.
+    const wrist = limbs[i].wrist;
+    if (wrist) {
+      if (l.palm) {
+        const want = new Quaternion()
+          .setFromAxisAngle(yAxis, m.twist)
+          .multiply(new Quaternion().setFromAxisAngle(zAxis, PI * l.palm));
+        wrist.quaternion
+          .copy(rotation)
+          .multiply(a.quaternion)
+          .multiply(b.quaternion)
+          .invert()
+          .multiply(want);
+      } else wrist.quaternion.identity();
+    }
     solve(
       leg,
       knee,
@@ -542,7 +615,251 @@ export function poseRig(body, limbs, m) {
       new V(0.085 * k, 0, 1),
       0.45,
       0.408,
-      inv,
+      l.yaw || l.pitch
+        ? inv
+            .clone()
+            .multiply(new Quaternion().setFromAxisAngle(yAxis, l.yaw || 0))
+            .multiply(new Quaternion().setFromAxisAngle(xAxis, l.pitch || 0))
+        : inv,
     );
   }
+}
+
+// ------------------------------------------------------------------ Glass bump and Turn
+// Rig units throughout (meters at scale 1). Root is relative to the opening position, in the actor's
+// opening frame (+Z forward, +X the actor's left). Feet carry their own yaw so a turn reads as steps.
+export const FACE_FREE = 0.147,
+  FACE_PRESSED = 0.102,
+  TOE = 0.2,
+  STRIDE = 0.62;
+function turnTime(ns, period) {
+  return 0.3 + ns * period;
+}
+function awaySteps(a) {
+  return a.away > 0 ? max(1, ceil(a.away / STRIDE)) : 0;
+}
+export function turnLength(a, ns = 2) {
+  const n = awaySteps(a);
+  return turnTime(ns, a.period) + (n ? (n + 0.6) * a.period : 0);
+}
+// Fraction of the final step at which the face first touches the glass.
+function contactPhase(P) {
+  const reach = P.G - FACE_PRESSED - P.Z0,
+    need = (P.G - FACE_FREE - P.Z0) / reach;
+  let lo = 0,
+    hi = 1;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (smooth(mid) < need) lo = mid;
+    else hi = mid;
+  }
+  return hi;
+}
+export function glassPlan(a, S = 1) {
+  const n = a.steps,
+    G = a.distance / S;
+  // Upright, the toes reach further than the nose: the front toes stop 1 cm short of the glass and the
+  // step's momentum carries the whole body (from the ankles, back heel rising) the last centimetres.
+  const front = G - TOE - 0.01;
+  let last = a.last,
+    Z0 = front - last;
+  if (n === 0) {
+    last = front;
+    Z0 = 0;
+  }
+  const tw = n ? (n + 0.6) * a.period : 0,
+    th = tw + a.hesitate,
+    tf = th + 1.8 * a.period,
+    tp = tf + a.press,
+    tb = tp + (a.back ? a.period + 0.2 : 0),
+    tr = tb + (a.palms ? 0.7 : 0),
+    tl = tr + (a.palms ? a.hold : 0),
+    tdown = tl + (a.leave && a.palms ? 0.5 : 0),
+    end = tdown + (a.leave ? turnLength(a, 2) : 0);
+  return { G, n, last, Z0, stride: n ? Z0 / n : 0, tw, th, tf, tp, tb, tr, tl, tdown, end };
+}
+const rotY = ([x, y, z], q) => [x * cos(q) + z * sin(q), y, -x * sin(q) + z * cos(q)];
+// A straight walk from (ox, oz) along heading th: n strides and an optional closing step.
+function walkLine(time, n, period, ox, oz, th, stride, first, close = true) {
+  const f = [sin(th), cos(th)],
+    l = [cos(th), -sin(th)],
+    total = n + (close ? 1 : 0),
+    s = { [-1]: 0, [1]: 0 },
+    lift = { [-1]: 0, [1]: 0 };
+  let t0 = 0,
+    swing = 0,
+    u = 0;
+  for (let i = 0; i < total; i++) {
+    const k = i % 2 ? -first : first,
+      d = i < n ? period : 0.6 * period,
+      land = i < n ? (i + 1) * stride : n * stride;
+    if (time >= t0 + d) {
+      s[k] = land;
+      t0 += d;
+      continue;
+    }
+    if (time > t0) {
+      u = clamp((time - t0) / d);
+      s[k] += (land - s[k]) * smooth(u);
+      lift[k] = 0.085 * sin(PI * u);
+      swing = k;
+    }
+    break;
+  }
+  const at = (k) => [ox + f[0] * s[k] + l[0] * k * 0.106, oz + f[1] * s[k] + l[1] * k * 0.106],
+    mid = (s[-1] + s[1]) / 2;
+  return {
+    feet: { [-1]: [...at(-1), lift[-1], th], [1]: [...at(1), lift[1], th] },
+    root: [ox + f[0] * mid, oz + f[1] * mid],
+    swing,
+    u,
+  };
+}
+// Turn in place by phi with ns small steps (turning-side foot first), head leading; then walk away.
+function turnWalk(time, a, ns, ox, oz, th0, phi) {
+  const first = phi >= 0 ? 1 : -1,
+    T1 = turnTime(ns, a.period),
+    headAngle = th0 + phi * smooth(time / (0.3 + 0.45 * ns * a.period)),
+    body = th0 + phi * smooth((time - 0.3) / (ns * a.period));
+  if (time < T1) {
+    const ang = { [-1]: th0, [1]: th0 },
+      lift = { [-1]: 0, [1]: 0 };
+    let swing = 0,
+      u = 0;
+    for (let i = 0; i < ns; i++) {
+      const k = i % 2 ? -first : first,
+        t0 = 0.3 + i * a.period,
+        target = th0 + (phi * (i + 1)) / ns;
+      if (time >= t0 + a.period) ang[k] = target;
+      else if (time > t0) {
+        u = clamp((time - t0) / a.period);
+        ang[k] += (target - ang[k]) * smooth(u);
+        lift[k] = 0.05 * sin(PI * u);
+        swing = k;
+      }
+    }
+    const foot = (k) => [ox + cos(ang[k]) * k * 0.106, oz - sin(ang[k]) * k * 0.106, lift[k], ang[k]];
+    return { feet: { [-1]: foot(-1), [1]: foot(1) }, root: [ox, oz], twist: body, head: headAngle, swing, u };
+  }
+  const n = awaySteps(a),
+    w = walkLine(time - T1, n, a.period, ox, oz, th0 + phi, n ? a.away / n : 0, -first, true);
+  return { ...w, twist: th0 + phi, head: th0 + phi };
+}
+function blocking(o, t) {
+  const a = o.action,
+    S = o.scale,
+    glass = a.kind === "Glass bump",
+    P = glass ? glassPlan(a, S) : null,
+    full = glass ? P.end : turnLength(a, a.steps),
+    time = min(full, max(0, t * a.clock) + a.skip),
+    m = { root: [0, 0, 0], bob: 0, pitch: 0, twist: 0, roll: 0, limbs: [], time };
+  let feet,
+    rootXZ,
+    swing = 0,
+    u = 0,
+    head = 0,
+    hands = null,
+    press = 0;
+  const first = -1;
+  if (!glass) {
+    const w = turnWalk(time, a, a.steps, 0, 0, 0, (a.turn * PI) / 180);
+    ({ feet, swing, u } = w);
+    rootXZ = w.root;
+    m.twist = w.twist;
+    head = w.head - w.twist;
+  } else {
+    m.glass = P.G;
+    const Z0 = P.Z0,
+      front = (P.n + 1) % 2 ? -first : first;
+    if (time < P.tw) {
+      const w = walkLine(time, P.n, a.period, 0, 0, 0, P.stride, first, true);
+      ({ feet, swing, u } = w);
+      rootXZ = w.root;
+    } else {
+      const side = (k) => [k * 0.106, Z0, 0, 0, 0];
+      feet = { [-1]: side(-1), [1]: side(1) };
+      let rz = Z0;
+      const reach = P.G - FACE_PRESSED - Z0;
+      if (time >= P.th) {
+        const v = clamp((time - P.th) / (P.tf - P.th)),
+          step = clamp(v / 0.75),
+          heel = 0.38 * smooth((v - 0.3) / 0.7);
+        let lean = smooth(v),
+          away = 0;
+        feet[front][1] = Z0 + P.last * smooth(step);
+        feet[front][2] = 0.05 * sin(PI * step);
+        if (time >= P.tp && a.back) {
+          const b = clamp((time - P.tp) / (P.tb - P.tp));
+          away = smooth(b);
+          feet[front][1] = Z0 + P.last * (1 - away);
+          feet[front][2] = 0.04 * sin(PI * b);
+          lean = 1 - away;
+          if (b > 0 && b < 1) (swing = front), (u = b);
+        } else if (v > 0 && v < 0.75) (swing = front), (u = step);
+        rz = Z0 + reach * lean;
+        feet[-front][4] = heel * (1 - away);
+      }
+      rootXZ = [0, rz];
+      press = clamp((rz - (P.G - FACE_FREE)) / (FACE_FREE - FACE_PRESSED));
+      if (a.palms && time >= P.tb) {
+        const up = smooth((time - P.tb) / 0.7),
+          down = a.leave ? smooth((time - P.tl) / 0.5) : 0,
+          slide = (a.slide / S) * smooth((time - P.tr) / max(0.01, a.hold));
+        hands = { up: up * (1 - down), slide, contact: up > 0.97 && down < 0.03 };
+      }
+      if (a.leave && time >= P.tdown) {
+        const w = turnWalk(time - P.tdown, a, 2, 0, rz, 0, (a.turn * PI) / 180);
+        ({ feet, swing, u } = w);
+        rootXZ = w.root;
+        m.twist = w.twist;
+        head = w.head - w.twist;
+        press = 0;
+      }
+    }
+  }
+  m.root = [rootXZ[0], 0, rootXZ[1]];
+  m.press = press;
+  m.look = clamp(head / 1.56 + 0.5) * 2 - 1;
+  for (const k of [-1, 1]) {
+    const [fx, fz, lift, yaw, pitch = 0] = feet[k];
+    // heel up: the foot pivots on its ball, so the ankle rises and comes back a little
+    const foot = [
+      fx - m.root[0],
+      0.074 + lift + 0.15 * sin(pitch),
+      fz - m.root[2] - 0.15 * (1 - cos(pitch)),
+    ];
+    let swingArm = swing ? (k === swing ? -1 : 1) * 0.16 * sin(PI * u) : 0;
+    let hand = rotY([0.25 * k, 0.73, 0.09 + swingArm], m.twist);
+    let palm = 0;
+    if (hands && hands.up > 0) {
+      const glassZ = P.G - m.root[2] - 0.045,
+        target = [k * 0.2 + hands.slide, 1.4, glassZ];
+      hand = hand.map((x, j) => x + (target[j] - x) * hands.up);
+      palm = smooth((hands.up - 0.4) / 0.6);
+    }
+    m.limbs.push({ k, foot, hand, locked: lift < 0.002, yaw: yaw || 0, pitch, palm });
+  }
+  // Frost: a handprint where each palm lands, then more prints every 3 cm as a palm slides; each
+  // frosts outward with age. [x, y, z, size, shape, spread] in the action's opening frame.
+  if (glass && a.palms && time > P.tr) {
+    m.frost = [];
+    const end = a.leave ? min(time, P.tl) : time;
+    let last = null;
+    for (let tau = P.tr; tau <= end + 1e-6; tau += 0.04) {
+      const sl = (a.slide / S) * smooth((tau - P.tr) / max(0.01, a.hold));
+      if (last !== null && abs(sl - last) < 0.06) continue;
+      last = sl;
+      const spread = 1 - exp(-(time - tau) / 1.8);
+      for (const k of [-1, 1])
+        m.frost.push([k * 0.2 + sl, 1.47, P.G + 0.004, 0.36 * (1 + 0.9 * spread), -k, spread]);
+    }
+  }
+  for (const l of m.limbs)
+    if (l.locked) {
+      const [x, y, z] = l.foot,
+        hipX = 0.106 * l.k * cos(m.twist),
+        hipZ = -0.106 * l.k * sin(m.twist);
+      m.bob = min(m.bob, y + sqrt(max(0.001, 0.856 ** 2 - (z - hipZ) ** 2 - (x - hipX) ** 2)) - 0.921);
+    }
+  return m;
 }

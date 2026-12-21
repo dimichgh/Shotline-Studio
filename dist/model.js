@@ -1,5 +1,6 @@
 import { validateCine } from "./cine.js";
 import { verifyExtras } from "./performance.js";
+import { sets, lights, verifyWorld } from "./world.js";
 export const clone = structuredClone;
 export const item = (type, x = 0, z = 0, yaw = 0) => ({
   type,
@@ -181,8 +182,8 @@ export function validate(p) {
     check(
       typeof s.name === "string" &&
         typeof s.prompt === "string" &&
-        ["Canyon", "Studio", "Plate"].includes(s.set) &&
-        ["Sunset", "Daylight", "Moonlight"].includes(s.light) &&
+        sets.includes(s.set) &&
+        lights.includes(s.light) &&
         ["Smooth", "Linear", "Hold"].includes(s.ease),
       "shot settings",
     );
@@ -225,6 +226,7 @@ export function validate(p) {
     }
   }
   verifyExtras(p);
+  verifyWorld(p);
   for (let s of p.shots) {
     validateCine(s);
     for (let a of s.takes || []) {

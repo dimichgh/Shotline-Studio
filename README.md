@@ -85,7 +85,7 @@ Example direction for an agent
 
 > Read the current Shotline project. In the first shot, change actor zero from concern to joy over three seconds. Add a short line of dialogue, reduce the music under speech and add falling snow. Show me frames at 0 and 3 seconds. Run continuity checks, render a 1280-wide MP4, export stems and give me the reference pack. Preserve the other shots.
 
-Use project_read first. Shot and actor indices start at zero. Each edit returns the new revision. Supply that number with the next edit to guard against concurrent changes. project_create requires it and replaces the current timeline. project_read omits large media unless includeMedia is true. Do not write the elided placeholders back. timeline_edit changes only the supplied shot fields. Replacing arrays replaces their contents. The tests in test.js exercise all 35 tools through a real stdio client in a temporary project.
+Use project_read first. Shot and actor indices start at zero. Each edit returns the new revision. Supply that number with the next edit to guard against concurrent changes. project_create requires it and replaces the current timeline. project_read omits large media unless includeMedia is true. Do not write the elided placeholders back. timeline_edit changes only the supplied shot fields. Replacing arrays replaces their contents. The tests in test.js exercise all 36 tools through a real stdio client in a temporary project.
 
 | Task | MCP tools |
 | --- | --- |
@@ -146,6 +146,14 @@ Give a downstream agent references/manifest.json and its relative asset folders.
 Use window.shotline.get() to read a copy, await window.shotline.replace(project) to validate and apply, seek(seconds), inspect(), frame(seconds, marked, width), depth(seconds, width), pack(), or await video(width) for an MP4 Blob. The Agent dialog accepts the same editable JSON. Where navigator.modelContext is supported the app registers read_previs, replace_previs, preview_previs and inspect_previs. Projects autosave to one browser-local slot. Download project JSON before changing devices or clearing storage.
 
 The actors and effects are stylized previs assets. Optics are approximations. Large embedded projects and long renders consume more memory. The live API accepts up to 100 MiB per request. There is no built-in video generation service.
+
+## Streets, looks and glass (3.2)
+
+- **Street** set: a city street along X with an asphalt road (`street.road`, default z −6 to 2), snowy pavements beyond 0.15 m curbs, facades with lit windows and street lamps that glow under Sunset and Moonlight. Set it under Scene or with `lighting_set {"set":"Street","light":"Moonlight","street":{...}}`.
+- **Looks**: `actor_look` gives an Actor a preset (Mila, Nik, Default) and overrides for skin, hair, eyes, coat, trim, trousers, shoes, scarf, beret, hair style (Short, Long, Bun), build (Male, Female), freckles, earrings and coat length. The Scene panel has a Look selector.
+- **press** face channel (0–1) flattens and spreads the front of the face against a plane. **Palms** pose raises both palms flat, fingers up.
+- **Glass bump** action: walk to an unseen glass, one slow upright step (the toes stop short of the glass and the body leans in from the ankles, back heel rising), face pressed flat, draw back, palms flat on the glass with an optional slide, then optionally turn away head first and walk off. Frost grows only from palm contact as handprints. The glass is never drawn; the top view shows a guide line. **Turn** action: head first, then shoulders and hips with small steps, optional walk away. Both accept `skip` to continue one performance across several shots.
+- `skill/sl.mjs` drives the live studio from a shell (`status`, `call`, `load`, `save`, `frame`, `sheet`, `animatic`, `refs`, `review`, `restart`) and `skill/SKILL.md` is the agent guide (installed as the `shotline` skill).
 
 ## Grounded movement
 

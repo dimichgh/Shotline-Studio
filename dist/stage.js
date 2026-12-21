@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { water } from "./actions.js";
+import { frostLayer } from "./world.js";
 const { sin, cos, PI, max, min } = Math,
   V = T.Vector3,
   y = new V(0, 1, 0);
@@ -24,7 +25,14 @@ export function stage(g, o, { group, box, ball }) {
       l.quaternion.setFromUnitVectors(y, d.normalize());
     };
   }
-  if (K.startsWith("Stairs")) {
+  if (K === "Glass bump") {
+    // The glass itself is never drawn: only its frost, and a guide line in the overhead plan.
+    const guide = b(0x37d6ff, 0, 0.012, a.distance / S, 40 / S, 0.01, 0.03);
+    guide.userData.guide = true;
+    guide.castShadow = guide.receiveShadow = false;
+    const frost = frostLayer(base);
+    update = (m) => frost(m.frost || []);
+  } else if (K.startsWith("Stairs")) {
     const n = a.steps,
       z = a.tread / S,
       h = a.rise / S;

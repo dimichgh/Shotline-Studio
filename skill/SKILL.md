@@ -1,0 +1,102 @@
+---
+name: shotline
+description: Drive Shotline Studio, the local three.js previs studio (http://127.0.0.1:8467/?live, code in ~/Views/Shotline-Studio) - block scenes with stylized actors, body actions, cameras, lenses, sound and effects; render stills, contact sheets and animatics in seconds; export AI reference packs (first/last frames, depth, masks) for video models; port a Blender or hand-made layout into it; add features to the studio itself. Use when the user mentions Shotline, the previs studio, blocking or camera design for a music video or film scene, a draft animatic before paid video generation, or wants a scene modeled, edited live in the browser, or exported as references.
+---
+
+# Shotline Studio
+
+A browser previs studio the user built. The live project is shared: the user edits it in the browser at
+`http://127.0.0.1:8467/?live` while agents edit it through MCP tools or `sl`. Every save bumps a revision;
+writes with a stale revision are refused. All of it runs on this Mac: no account, no API key, no cost.
+
+`STUDIO=~/Views/Shotline-Studio` (git, private: github.com/dimichgh/Shotline-Studio). Read `$STUDIO/README.md`
+for the full tool list and the camera lab; this page is the working method.
+
+## Drive it with sl
+
+`sl` = `node $STUDIO/skill/sl.mjs` (prints JSON; starts the service if it is down).
+
+| Need | Command |
+|---|---|
+| What is loaded | `sl status` (shots, timings, cast with actions) |
+| Any MCP tool | `sl call <tool> '{json}'` (`sl tools` lists them) |
+| Put a project file live | `sl load project.json` (backs up the live one to `studio/backups/`) |
+| Keep the live edits | `sl save out.json` (do this before regenerating a project the user may have edited in the browser) |
+| A still / a contact sheet | `sl frame 4.3 --out f.png`, `sl sheet 1.2,4.3,6.9 --cols 3 --out s.jpg` |
+| The animatic with sound | `sl animatic --out film.mp4` (a 17.8 s, 1280 px cut renders in about 6 s) |
+| References for a video model | `sl refs --out dir` (manifest.json + first/last/depth/mask per shot) |
+| Camera risks | `sl review` |
+| After editing `dist/*.js` or the server | `sl restart`, then tell the user to reload the editor tab |
+
+Add `--file project.json` to `frame`, `sheet`, `animatic`, `refs`, `review` to render a file in a private headless
+session without touching the live project (use this while iterating; `sl load` when it is ready to show).
+
+The MCP server (`node $STUDIO/mcp.js`, 36 tools) can also be registered in a project's `.mcp.json`; `sl` needs no
+registration.
+
+## The data model in one screen
+
+- Meters, **+Y up, actors face +Z at yaw 0**, +X is the actor's left. Blender (Z up, figures facing -Y) maps as
+  `(x, y, z) -> (x, z, -y)`. Check one overhead or wide frame after porting numbers.
+- Project: `name, fps (24|25|30|60), aspect (16:9...), sensor (36), shots[]`. Shots are independent snapshots:
+  `duration, from/to (camera), aim/endAim, lens/endLens (mm on a 36 mm gate), focus/endFocus, stop, ease
+  (Smooth|Linear|Hold), set, light, items[], marks[], prompt, audio[], fx[]`, optional `cine` (camera lab: body,
+  glass, stock, `temperature` white balance...), `street`.
+- Sets: Canyon, Studio, Plate, **Street** (a city street along X: road `street.road=[zNear,zFar]` default [-6, 2],
+  snowy pavements `pavement` 4 m wide and `curb` 0.15 m high beyond each curb, facades with lit windows, street
+  lamps that glow under Sunset and Moonlight). Lights: Sunset, Daylight, Moonlight. Night city: Street +
+  Moonlight + `cine.temperature` about 4400 + a Snow fx.
+- Items: Actor (face rig, hands with a wrist), Explorer, Lander, Rock, Wall, Crate. `pos/end/path` (equal time per
+  segment), `yaw/endYaw`, `scale` (1 = eye at 1.64 m), `name`, `pose` (Idle, Walk, Run, Point, Wave, Reach, Crouch,
+  Hands up, Palms), `mood` + `face` + `keys` (face keyframes at normalized time), `look`.
+- **Looks** (`actor_look`): `{preset: "Mila"|"Nik"|"Default", ...overrides}`; fields skin, hair, eyes, coat, trim,
+  trousers, shoes, scarf (or null), hat (beret, or null), hairStyle Short|Long|Bun, build Male|Female, freckles,
+  earrings, coatLength 0.6 (jacket) to 1.25 (mid-calf). Colors are `#rrggbb`.
+- Face channels (-1..1): smile jaw purse brow inner asym squint wide blink lookX lookY tilt turn nod cheek flare winkL
+  winkR sneer lipPress, and **press** (0..1: the front of the face flattens and spreads against a plane, as on glass).
+- One **body action** per actor per shot (`actor_action`, `action_catalog` for defaults and bounds). Besides the
+  stunt set (stairs, sprint, jump, throw, fights, parachute...):
+  - **Glass bump**: walk `steps` toward an invisible glass `distance` m ahead, stop, `hesitate`, one slow upright
+    step (`last`); the front toes stop 1 cm short of the glass and the step carries the whole body in from the ankles
+    (back heel rising, never a bend at the waist) until the face meets the glass and `press`es flat; then `back`
+    (draw back), `palms` (both palms flat on the glass, fingers up), `hold` with `slide` (feel along it, meters,
+    + = actor's left), then optionally `leave` (lower hands, turn `turn` degrees head first, walk `away`). Frost grows
+    only from palm contact (handprints that frost outward); the glass is never drawn, only a guide line in the top view.
+  - **Turn**: head first, then shoulders and hips with `steps` small steps; optional `away`.
+  - Both take `skip` (seconds into the action at the shot's start): give the same action to the actor in every shot
+    of a sequence with `skip` = the shot's start, and the performance continues across the cuts. Set the shot's
+    `duration` yourself and keep `fit` false, or the shot stretches to the whole action.
+- Audio: Music/Dialogue/Ambience/Foley/Effects cues; a song window embeds as a Music `File` cue with a
+  `data:audio/wav;base64,` source on shot 0 and plays across the cuts (crop the window with ffmpeg first).
+
+## Method
+
+1. **Port or block first, with existing features.** Write the project as a generator script in the film project
+   (for example `tools/previs/scene.mjs` in the film's own folder): positions and cameras computed from the
+   source, cut times as constants, validated with `dist/model.js` before writing. The gaps you hit are the feature
+   list.
+2. **Look before showing.** `sl sheet` at the beats, then a frame every 0.5 s of the animatic
+   (`ffmpeg -vf fps=2,scale=320:-1,tile=6x6`). Check posture from the side for any walk or press, framing at each
+   cut, continuity across cuts, the face at close-ups.
+3. **Load it live** with `sl load` and give the user the URL: they can scrub, retime and edit in the browser.
+   Before regenerating, `sl save` their version and diff it: browser edits are theirs.
+4. **Hand off to video models** with `sl refs` (first/last frames per shot, depth, masks, the shot's prompt) or
+   frames from `sl frame`. Turn stylized frames into photo first frames with an image model ("keep exactly its
+   camera, framing and layout"), and name the stand-ins so they are not painted literally.
+
+## Changing the studio
+
+- Code is plain ES modules in `dist/` (served and hosted as the site: never put film files there). New lists
+  live in `dist/world.js` (sets, lights, looks, street, frost); validation in `model.js` + `verifyWorld`;
+  actions in `actions.js` (+ props in `stage.js`); the figure in `actor.js`; the scene in `scene.js`; UI in
+  `app.js`; tools in `mcp.js`.
+- Any new type, set or field must be added to validation, the MCP schema, the UI lists and the scene rebuild
+  signature (`scene.js` rebuilds objects only when type, action, scale or look change).
+- Overlays (frost, guides) must not write depth or IDs: transparent, `depthWrite:false`, `userData.overlay` (hidden
+  in the geometry pass) or `userData.guide` (top view only).
+- Iterate with `node cli.js frame|render file.json` (fresh server each run), then `npm test` (4 suites, every MCP
+  tool through a real client, about 6 s). A new action must appear in `action-examples.js` (regenerates
+  `dist/race.json` and `dist/stunts.json`) because the action test checks every action against the reels.
+- Then `sl restart` for the live service. Commit with the GitHub no-reply identity
+  (`git -c user.name=dimichgh -c user.email=1390164+dimichgh@users.noreply.github.com commit ...`), push only when
+  the user asked, and keep the repo private unless they say otherwise.

@@ -35,6 +35,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { work, url } from "./server.js";
 import { item, demo, clone, validate, total } from "./dist/model.js";
+import { sets, lights, lookPresets, lookKeys, defaultStreet } from "./dist/world.js";
 import {
   actionAudio,
   cue,
@@ -147,6 +148,7 @@ tool(
     yaw: num,
     scale: num,
     name: str,
+    look: obj,
   },
 );
 tool(
@@ -240,9 +242,25 @@ tool("lighting_set", "Set environment and key light.", {
   ...shot,
   keyPower: num,
   fillPower: num,
-  light: choice(["Daylight", "Sunset", "Moonlight"]),
-  set: choice(["Studio", "Canyon", "Plate"]),
+  light: choice(lights),
+  set: choice(sets),
+  street: {
+    type: "object",
+    description:
+      "Street set only. road: [near z, far z] of the asphalt in meters (the street runs along X); pavement: width beyond each curb; curb: height; lamps: street lamps on/off. Defaults " +
+      JSON.stringify(defaultStreet),
+  },
 });
+tool(
+  "actor_look",
+  "Set an Actor's look: preset (" +
+    Object.keys(lookPresets).join(", ") +
+    ") plus overrides. Colors are #rrggbb; scarf and hat may be null. Fields: " +
+    Object.keys(lookKeys).join(", ") +
+    ". Pass look: null to restore the default.",
+  { ...actor, look: { type: ["object", "null"] } },
+  ["actor", "look"],
+);
 tool(
   "annotation_read",
   "Read normalized pen, arrow, mask and path annotations.",
@@ -575,6 +593,10 @@ async function call(name, args) {
       take(variant, frame);
       s.takes = variant.takes;
     }
+  } else if (name === "actor_look") {
+    if (o?.type !== "Actor") throw Error("Choose an Actor");
+    if (fields.look === null) delete o.look;
+    else o.look = fields.look;
   } else if (name === "camera_follow_actor") {
     if (fields.enabled === false) delete s.follow;
     else s.follow = actor;

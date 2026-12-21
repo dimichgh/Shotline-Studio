@@ -2,6 +2,7 @@ import { motion, poseRig } from "./actions.js";
 import { gait, plant } from "./gait.js";
 import * as T from "./three.js";
 import { faceAt } from "./performance.js";
+import { resolveLook } from "./world.js";
 const { sin, cos, abs, sqrt, PI, exp, max, min } = Math,
   V = T.Vector3,
   clamp = (x) => min(1, max(0, x));
@@ -46,11 +47,13 @@ function strand(p, c, pts, r) {
   let path = new T.CatmullRomCurve3(pts.map((v) => new V(...v)));
   return mesh(p, new T.TubeGeometry(path, 14, r, 6, false), c);
 }
-const skin = 0xd99570,
-  hair = 0x28191e,
-  coat = 0x214357,
-  trim = 0xf3a849;
-function head(g) {
+const hex = (c) => new T.Color(c).getHex();
+// Press flattens the front of the face against a plane, as on glass: 0 free, 1 fully pressed.
+export const faceFront = (press) => 133 - 45 * clamp(press);
+function head(g, L) {
+  const skin = hex(L.skin),
+    hair = hex(L.hair),
+    trim = hex(L.trim);
   let h = node(g, 0, 1.637, 0.014);
   h.scale.setScalar(0.001);
   let gauss = (x, y, a, b) => exp((-x * x) / (a * a) - (y * y) / (b * b));
@@ -76,6 +79,10 @@ function head(g) {
       6 * gauss(a - 31, y - 27, 28, 12)
     );
   }
+  let cap = 1e9;
+  // Smooth minimum: the pressed area meets the free face with a rounded edge, not a crease.
+  const smin = (z) => (cap > 1e8 ? z : -5 * Math.log(exp(-z / 5) + exp(-cap / 5)));
+  const face = (x, y) => smin(surface(x, y));
   let skull = sheet(h, skin, 160, 128, (u, v) => {
     let y = 131.99 * cos(v * PI),
       x =
@@ -104,6 +111,23 @@ function head(g) {
   skull.material.vertexColors = true;
   skull.material.color.set(0xffffff);
   let parts = [];
+  const rest = Float32Array.from(pos.array),
+    front = [];
+  for (let i = 0; i < pos.count; i++)
+    if (rest[i * 3 + 2] > 60) front.push(i);
+  let pressed = 0;
+  parts.push((f) => {
+    cap = f.press > 0.001 ? faceFront(f.press) : 1e9;
+    if (!(f.press > 0.001) && !pressed) return;
+    pressed = f.press > 0.001;
+    for (const i of front) {
+      const x = rest[i * 3],
+        y = rest[i * 3 + 1],
+        z = rest[i * 3 + 2],
+        flat = clamp((z - cap) / 30);
+      pos.setXYZ(i, x * (1 + 0.1 * flat), y * (1 + 0.04 * flat), smin(z));
+    }
+  });
   const cheekVertices = [];
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i),
@@ -114,8 +138,10 @@ function head(g) {
   }
   parts.push((f) => {
     for (const [i, y, z, weight] of cheekVertices) {
-      pos.setY(i, y + weight * 3 * f.cheek);
-      pos.setZ(i, z + weight * 2 * f.cheek);
+      const flat = clamp((z - cap) / 30);
+      pos.setX(i, rest[i * 3] * (1 + 0.1 * flat));
+      pos.setY(i, y * (1 + 0.04 * flat) + weight * 3 * f.cheek);
+      pos.setZ(i, smin(z + weight * 2 * f.cheek));
     }
     pos.needsUpdate = true;
     skull.geometry.computeVertexNormals();
@@ -123,7 +149,7 @@ function head(g) {
   for (let k of [-1, 1]) {
     ell(h, skin, k * 87, -10, -3, 16, 30, 13);
     ell(h, 0xac5f50, k * 94, -10, 5, 7, 17, 6);
-    ell(h, trim, k * 94, -31, 6, 4, 5, 4);
+    if (L.earrings) ell(h, trim, k * 94, -31, 6, 4, 5, 4);
     let nostril = ell(
       h,
       0x713d37,
@@ -136,6 +162,7 @@ function head(g) {
     );
     nostril.rotation.z = k * 0.2;
     parts.push((f) => {
+      nostril.position.z = face(11, -37) + 1;
       nostril.position.x = k * (11 + f.flare * 2);
       nostril.scale.x = 4 + f.flare * 2;
     });
@@ -147,7 +174,7 @@ function head(g) {
       brow = sheet(root, hair, 40, 5),
       iris = node(root, 0, 0, 0);
     ell(iris, 0x152c33, 0, 0, 0, 10, 10, 2);
-    ell(iris, 0x437477, 0, 0, 1, 8.4, 8.4, 1.6);
+    ell(iris, hex(L.eyes), 0, 0, 1, 8.4, 8.4, 1.6);
     ell(iris, 0x14232d, 0, 0, 2, 5, 5, 1.3);
     ell(iris, 0xffffff, -3, 3, 3.4, 2, 2, 1);
     ell(iris, 0xffffff, 3, -2, 3, 0.85, 0.85, 0.6);
@@ -155,7 +182,9 @@ function head(g) {
       let a = (n * 2 * PI) / 24;
       ell(
         iris,
-        n % 2 ? 0x6c9888 : 0x285b59,
+        new T.Color(L.eyes)
+          .multiplyScalar(n % 2 ? 1.35 : 0.65)
+          .getHex(),
         6.7 * sin(a),
         6.7 * cos(a),
         2.12,
@@ -165,7 +194,7 @@ function head(g) {
         8,
       ).rotation.z = -a;
     }
-    for (let n = 0; n < 22; n++) {
+    for (let n = 0; n < (L.freckles ? 22 : 0); n++) {
       let x = k * (24 + ((n * 19) % 41)),
         y = -17 - ((n * 13.7) % 20);
       ell(
@@ -194,7 +223,7 @@ function head(g) {
         let a = 2 * u - 1,
           x = k * a * 21,
           y = (1 - a * a) * open * (11 - v * 19) + a * 2,
-          z = surface(x + k * 36, y + 5) + 2 + 10 * (1 - a * a);
+          z = min(cap + 1, face(x + k * 36, y + 5) + 2 + 10 * (1 - a * a));
         return [x, y, z];
       };
       white.update(edge);
@@ -209,7 +238,7 @@ function head(g) {
         m.update((u, v) => {
           let [x, y, z] = edge(u, q);
           y += (off + size * v) * sin(PI * u);
-          return [x, y, off ? surface(x + 36 * k, y + 5) + 1.2 : z + 1.7];
+          return [x, y, off ? face(x + 36 * k, y + 5) + 1.2 : min(cap + 1.5, z + 1.7)];
         });
       brow.update((u, v) => {
         let x = k * (u * 48 - 22),
@@ -220,7 +249,7 @@ function head(g) {
             f.inner * 14 * (1 - u) +
             k * f.asym * 7 +
             v * (7 - 5 * u) * Math.min(1, u * 9, (1 - u) * 8);
-        return [x, y, surface(k * 36 + x, y + 5) + 2 + sin(v * PI) * 1.8];
+        return [x, y, min(cap + 1.5, face(k * 36 + x, y + 5) + 2 + sin(v * PI) * 1.8)];
       });
     });
   }
@@ -237,7 +266,7 @@ function head(g) {
       y = 46 + 45 * a + 14 * sin(r * PI * 2);
     strand(
       h,
-      [0x2f1e22, 0x41292a, 0x392426, 0x52302a][j % 4],
+      new T.Color(hair).multiplyScalar([1.1, 1.45, 1.25, 1.75][j % 4]).getHex(),
       [
         [x, y, surface(x, y) + 2],
         [x - 12 * a, y + 24, 65 * a + 29],
@@ -247,6 +276,30 @@ function head(g) {
       ],
       4 + 2 * a,
     );
+  }
+  if (L.hairStyle === "Long") {
+    ell(h, hair, 0, -40, -62, 99, 175, 62);
+    for (let k of [-1, 1]) {
+      ell(h, hair, k * 84, -95, -30, 24, 150, 52);
+      for (let j = 0; j < 7; j++)
+        strand(
+          h,
+          new T.Color(hair).multiplyScalar(1.15 + 0.1 * (j % 3)).getHex(),
+          [
+            [k * (70 + j * 3), 60, 40 - j * 12],
+            [k * (96 + j * 2), -10, 10 - j * 12],
+            [k * (90 + j * 3), -150, -10 - j * 10],
+            [k * (78 + j * 4), -255, -25 - j * 9],
+          ],
+          7,
+        );
+    }
+  }
+  if (L.hairStyle === "Bun") ell(h, hair, 0, 75, -118, 46, 42, 40);
+  if (L.hat) {
+    let beret = ell(h, hex(L.hat), -8, 122, -14, 116, 36, 110);
+    beret.rotation.z = 0.16;
+    ell(h, hex(L.hat), -26, 158, -12, 9, 10, 9);
   }
   return (f, sec, voice) => {
     f.blink = max(f.blink, clamp(1 - abs(((sec + 0.8) % 3.27) - 1.63) / 0.105));
@@ -264,30 +317,55 @@ function head(g) {
           f.smile * 10 * a * a +
           f.sneer * a * 4 -
           opening * (1 - a * a) * v;
-      return [x, y, surface(x, y) + 4 + f.purse * 5];
+      return [x, y, min(cap + 1, face(x, y) + 4 + f.purse * 5)];
     }
     inside.update(mouth);
     teeth.visible = opening > 3;
     teeth.update((u, v) => {
       let [x, y, z] = mouth(u, v * min(0.48, 5 / opening));
-      return [x, y, z + 1.7];
+      return [x, y, min(cap + 1.2, z + 1.7)];
     });
     lips.forEach((m, n) =>
       m.update((u, v) => {
         let [x, y, z] = mouth(u, n);
         y +=
           (n ? -7 : 4 + 2 * exp(-((abs(x) - 7) ** 2) / 26)) * sin(u * PI) * v;
-        return [x, y, surface(x, y) + 4.5 + sin(PI * v) * 2.6 + f.purse * 5];
+        return [x, y, min(cap + 1.5, face(x, y) + 4.5 + sin(PI * v) * 2.6 + f.purse * 5)];
       }),
     );
   };
 }
-export function actor(g) {
+export function actor(g, o = {}) {
+  const L = resolveLook(o),
+    skin = hex(L.skin),
+    coat = hex(L.coat),
+    trim = hex(L.trim),
+    female = L.build === "Female",
+    shoulder = female ? 0.207 : 0.229;
   let body = node(g),
-    animate = head(body);
+    animate = head(body, L);
   ell(body, skin, 0, 1.47, -0.018, 0.061, 0.142, 0.063);
-  ell(body, coat, 0, 1.173, 0, 0.235, 0.327, 0.148);
-  ell(body, 0x142a3b, 0, 1.43, 0, 0.133, 0.054, 0.113);
+  ell(body, coat, 0, 1.173, 0, female ? 0.205 : 0.235, 0.327, female ? 0.14 : 0.148);
+  ell(body, new T.Color(coat).multiplyScalar(0.6).getHex(), 0, 1.43, 0, 0.133, 0.054, 0.113);
+  if (L.coatLength > 0.6) {
+    const len = (L.coatLength - 0.6) * 1.15,
+      skirt = mesh(
+        body,
+        new T.CylinderGeometry(female ? 0.19 : 0.2, female ? 0.235 : 0.215, len + 0.1, 24),
+        coat,
+        0,
+        0.99 - len / 2,
+        0,
+      );
+    skirt.scale.z = 0.74;
+  }
+  if (L.scarf) {
+    const scarf = hex(L.scarf),
+      ring = mesh(body, new T.TorusGeometry(0.083, 0.036, 10, 24), scarf, 0, 1.425, 0.004);
+    ring.rotation.x = PI / 2 - 0.12;
+    ring.scale.set(1, 1.05, 1);
+    ell(body, scarf, 0.055, 1.3, 0.128, 0.042, 0.13, 0.022).rotation.z = 0.12;
+  }
   for (let k of [-1, 1])
     strand(
       body,
@@ -302,20 +380,22 @@ export function actor(g) {
     );
   let limbs = [];
   for (let k of [-1, 1]) {
-    let a = node(body, k * 0.229, 1.344, 0),
+    let a = node(body, k * shoulder, 1.344, 0),
       b = node(a, 0, -0.31, 0),
       l = node(body, k * 0.106, 0.921, 0),
       d = node(l, 0, -0.45, 0);
     ell(a, coat, 0, -0.119, 0, 0.087, 0.208, 0.098);
     ell(b, coat, 0, -0.122, 0, 0.071, 0.185, 0.076);
     ell(b, trim, 0, -0.24, 0, 0.062, 0.018, 0.065);
-    ell(b, skin, 0, -0.319, 0, 0.047, 0.065, 0.031);
+    // The hand hangs from a wrist so it can lie flat on a surface (palms on glass).
+    let wrist = node(b, 0, -0.31, 0);
+    ell(wrist, skin, 0, -0.009, 0, 0.047, 0.065, 0.031);
     for (let digit = 0; digit < 4; digit++) {
       let finger = ell(
-        b,
+        wrist,
         skin,
         (digit - 1.5) * 0.021,
-        -0.39 + Math.abs(digit - 1) * 0.008,
+        -0.08 + Math.abs(digit - 1) * 0.008,
         0.007,
         0.011,
         0.05 - Math.abs(digit - 1) * 0.005,
@@ -325,29 +405,34 @@ export function actor(g) {
       finger.rotation.z = (digit - 1.5) * 0.075;
     }
     ell(
-      b,
+      wrist,
       skin,
       -k * 0.046,
-      -0.333,
+      -0.023,
       0.019,
       0.017,
       0.044,
       0.017,
       12,
     ).rotation.z = -k * 0.52;
-    ell(l, 0x273245, 0, -0.181, 0, 0.109, 0.278, 0.119);
-    ell(d, 0x253143, 0, -0.187, 0, 0.089, 0.251, 0.093);
+    ell(l, hex(L.trousers), 0, -0.181, 0, female ? 0.1 : 0.109, 0.278, 0.119);
+    // A long coat swings with the thigh instead of letting the leg poke through the skirt.
+    if (L.coatLength > 0.6) ell(l, coat, 0, -0.19, 0, 0.12, 0.25, 0.13);
+    ell(d, new T.Color(L.trousers).multiplyScalar(0.95).getHex(), 0, -0.187, 0, 0.089, 0.251, 0.093);
     let foot = node(d, 0, -0.408, 0);
-    ell(foot, 0x151924, 0, 0, 0.04, 0.089, 0.074, 0.159);
-    limbs.push({ a, b, leg: l, knee: d, foot, k });
+    ell(foot, hex(L.shoes), 0, 0, 0.04, 0.089, 0.074, 0.159);
+    limbs.push({ a, b, wrist, leg: l, knee: d, foot, k });
   }
   g.rig = { body, limbs };
   g.soles = limbs.map((l) => l.foot);
   g.perform = (o, t, seconds, voice) => {
     if (o.action) {
-      const state = motion(o, t);
+      const state = motion(o, t),
+        f = faceAt(o, t);
+      if (state.press != null) f.press = max(f.press || 0, state.press);
+      if (state.look) f.turn = max(-1, min(1, (f.turn || 0) + state.look));
       poseRig(body, limbs, state);
-      animate(faceAt(o, t), seconds, voice);
+      animate(f, seconds, voice);
       g.stage?.(state);
       return;
     }
@@ -371,10 +456,17 @@ export function actor(g) {
           offset("Arm"),
         0,
         k *
-          (pose === "Hands up" ? 2.66 : pose === "Wave" && k < 0 ? 1.84 : 0.13),
+          (pose === "Hands up"
+            ? 2.66
+            : pose === "Wave" && k < 0
+              ? 1.84
+              : pose === "Palms"
+                ? 0.2
+                : 0.13),
       );
+      if (pose === "Palms") a.rotation.x += -1.2;
       b.rotation.set(
-        (run ? -1.21 : -0.14) + offset("Elbow"),
+        (run ? -1.21 : pose === "Palms" ? -1.85 : -0.14) + offset("Elbow"),
         0,
         pose === "Wave" && k < 0 ? -1.05 + 0.46 * sin(seconds * 7) : 0,
       );

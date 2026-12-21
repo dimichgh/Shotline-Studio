@@ -7,6 +7,7 @@ import { position } from "./performance.js";
 import { speechLevel } from "./sound.js";
 import * as T from "./three.js";
 import { mergeGeometries } from "./utils.js";
+import { buildStreet, lookSignature } from "./world.js";
 const V = T.Vector3,
   scene = new T.Scene(),
   cam = new T.PerspectiveCamera(45, 1, 0.035, 500),
@@ -177,6 +178,8 @@ for (let i = 0; i < 800; i++)
     rand() * 0.18,
   );
 bake(land);
+const street = buildStreet(scene);
+let guides = [];
 function astronaut(g) {
   let white = 0xeaddc7,
     black = 0x292633,
@@ -238,7 +241,7 @@ let objs = [],
   signature = "";
 function rebuild(items) {
   let key = JSON.stringify(
-    items.map((o) => [o.type, o.action, o.action ? o.scale : null]),
+    items.map((o) => [o.type, o.action, o.action ? o.scale : null, lookSignature(o)]),
   );
   if (key === signature) return;
   signature = key;
@@ -256,7 +259,7 @@ function rebuild(items) {
       g.soles = g.limbs.map((l) => l.foot);
     } else if (o.type === "Lander") ship(g);
     else if (o.type === "Actor") {
-      actor(g);
+      actor(g, o);
       if (o.action) stage(g, o, { group, box, ball });
     } else if (o.type === "Rock")
       rock(g, 0x693936, 0, 0.32, 0, 0.95, 0.66, 0.75);
@@ -267,6 +270,8 @@ function rebuild(items) {
     } else box(g, 0x92929a, 0, 1.5, 0, 5, 3, 0.2);
     return g;
   });
+  guides = [];
+  for (const g of objs) g.traverse((m) => m.userData.guide && guides.push(m));
 }
 let helper = new T.CameraHelper(cam),
   grid = new T.GridHelper(60, 60, 0xc6a3ff, 0x554959);
@@ -303,7 +308,10 @@ function setup(s, t, p, w, h, plan = false) {
       : 2.25
     : 0;
   land.visible = desert;
-  floor.material.color.set(desert ? 0xae6049 : 0x73747f);
+  const city = s.set === "Street";
+  street.update(s, city);
+  for (const m of guides) m.visible = plan;
+  floor.material.color.set(desert ? 0xae6049 : city ? 0x3a3f49 : 0x73747f);
   sky.visible = !plan && s.set !== "Plate";
   floor.visible = s.set !== "Plate" || plan;
   sun.position.set(6, day ? 28 : 9, -32);
@@ -322,8 +330,8 @@ function setup(s, t, p, w, h, plan = false) {
   scene.fog = plan
     ? null
     : new T.FogExp2(
-        night ? 0x35446d : day ? 0xc1d7eb : 0xf5986b,
-        desert ? 0.027 : 0.006,
+        city ? (night ? 0x161d2b : day ? 0xc9d3df : 0x6d5a5a) : night ? 0x35446d : day ? 0xc1d7eb : 0xf5986b,
+        desert ? 0.027 : city ? 0.018 : 0.006,
       );
   contactCount.value = 0;
   objs.forEach((g, i) => {
@@ -475,6 +483,7 @@ export function pickFocus(s, t, p, x, y) {
       ...objs,
       ...(floor.visible ? [floor] : []),
       ...(land.visible ? [land] : []),
+      ...(street.group.visible ? [street.group] : []),
     ],
     true,
   )[0];
@@ -544,6 +553,9 @@ export async function geometryPass(s, t, next, p, w, h) {
     });
   });
   setup(s, t, p, w, h);
+  const overlays = [];
+  scene.traverse((m) => m.userData.overlay && m.visible && overlays.push(m));
+  for (const m of overlays) m.visible = false;
   motionTarget.setSize(w, h);
   motionMat.uniforms.size.value.set(w, h);
   for (let [m, state] of states)
@@ -564,6 +576,7 @@ export async function geometryPass(s, t, next, p, w, h) {
     scene.overrideMaterial = null;
     renderer.shadowMap.enabled = true;
     for (let [m, state] of states) m.onBeforeRender = state.original;
+    for (const m of overlays) m.visible = true;
   }
   let stream = new Blob([raw])
     .stream()

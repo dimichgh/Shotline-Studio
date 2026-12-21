@@ -31,6 +31,7 @@ export const controls = [
   "winkR",
   "sneer",
   "lipPress",
+  "press",
 ];
 export const poses = [
   "Idle",
@@ -41,6 +42,7 @@ export const poses = [
   "Reach",
   "Crouch",
   "Hands up",
+  "Palms",
 ];
 export const effects = [
   "Embers",

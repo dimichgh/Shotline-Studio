@@ -18,6 +18,7 @@ import {
   opticsFor,
 } from "./cine.js";
 import { catalog, bodies, glass, moves, framing, stocks } from "./catalog.js";
+import { sets, lights, lookPresets } from "./world.js";
 import * as audio from "./sound.js";
 import { composite } from "./effects.js";
 import {
@@ -1524,8 +1525,8 @@ function panel() {
   if (tab === "Scene")
     html =
       title("Environment", "sun") +
-      field(s, "set", "Set", ["Canyon", "Studio", "Plate"]) +
-      field(s, "light", "Lighting", ["Sunset", "Daylight", "Moonlight"]) +
+      field(s, "set", "Set", sets) +
+      field(s, "light", "Lighting", lights) +
       control(
         "Key light",
         s.keyPower ?? 1,
@@ -1549,13 +1550,26 @@ function panel() {
         .map((v, n) =>
           button(
             "obj" + n,
-            ic("box") + v.type + " " + (n + 1),
+            ic("box") + esc(v.name || v.type + " " + (n + 1)),
             "wide " + (idx === n ? "active" : ""),
           ),
         )
         .join("") +
       (o
-        ? vec(o, "pos", "Start · m") +
+        ? (o.type === "Actor"
+            ? '<label class="row">Look</label>' +
+              selectBox(
+                "lookPreset",
+                Object.keys(lookPresets).map((k) => [k, k]),
+                o.look?.preset ?? "Default",
+                (v) =>
+                  change(() => {
+                    if (v === "Default") delete o.look;
+                    else o.look = { preset: v };
+                  }),
+              )
+            : "") +
+          vec(o, "pos", "Start · m") +
           vec(o, "end", "End · m") +
           field(o, "yaw", "Rotation · °") +
           field(o, "scale", "Scale") +

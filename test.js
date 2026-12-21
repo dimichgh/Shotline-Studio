@@ -50,6 +50,25 @@ try {
     (await call("action_sample", { actor: 0, seconds: 0.85 })).position[1] >
       0.7,
   );
+  await call("actor_look", { actor: 0, look: { preset: "Mila", scarf: null } });
+  await call("lighting_set", {
+    set: "Street",
+    light: "Moonlight",
+    street: { road: [-6, 1.5] },
+  });
+  await call("actor_action", {
+    actor: 0,
+    kind: "Glass bump",
+    sound: true,
+    options: { distance: 1.4, steps: 2, slide: 0.2 },
+  });
+  {
+    const plan = (await call("action_catalog"))["Glass bump"].defaults;
+    assert.equal(plan.palms, 1);
+    const late = await call("action_sample", { actor: 0, seconds: 4.4 });
+    assert(late.state.press > 0.999);
+    assert(late.contacts.length === 2);
+  }
   await call("actor_action", { actor: 0, kind: "None" });
   await call("actor_set_pose", { actor: 0, pose: "Wave" });
   await call("actor_animate", { actor: 0, end: [0.1, 0, 0] });

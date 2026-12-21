@@ -129,6 +129,20 @@ let sky = shot(
 sky.set = "Studio";
 sky.to = [-8, 1.48, 7];
 sky.endAim = [0, 2.1, 0];
+// A night street: one walks up to an unseen glass wall and presses; one turns head first and walks off.
+let bump = shot(reel, "Glass bump", [-2.4, 1.62, 4.1], [0, 1.45, 1.4], {
+  distance: 2,
+  steps: 3,
+  slide: 0.25,
+});
+Object.assign(bump, { set: "Street", light: "Moonlight", stop: 2.8 });
+bump.items[0].look = { preset: "Nik" };
+let turn = shot(reel, "Turn", [-3.1, 1.5, 3.3], [0, 1.25, 0.5], {
+  turn: 140,
+  steps: 2,
+  away: 1.5,
+});
+turn.items[0].look = { preset: "Mila" };
 for (const [name, p] of [
   ["race", race],
   ["stunts", reel],

@@ -1312,6 +1312,151 @@
         }
       ],
       "follow": 0
+    },
+    {
+      "name": "Glass bump",
+      "duration": 8.669,
+      "from": [
+        -2.4,
+        1.62,
+        4.1
+      ],
+      "to": [
+        -2.4,
+        1.62,
+        4.1
+      ],
+      "aim": [
+        0,
+        1.45,
+        1.4
+      ],
+      "endAim": [
+        0,
+        1.45,
+        1.4
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 3.6164761854600944,
+      "endFocus": 3.6164761854600944,
+      "stop": 2.8,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Moonlight",
+      "set": "Street",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Glass bump",
+            "distance": 2,
+            "steps": 3,
+            "period": 0.62,
+            "hesitate": 0.6,
+            "last": 0.3,
+            "press": 1.2,
+            "back": 1,
+            "palms": 1,
+            "slide": 0.25,
+            "hold": 2,
+            "leave": 0,
+            "turn": 90,
+            "away": 3,
+            "skip": 0,
+            "clock": 8.669
+          },
+          "look": {
+            "preset": "Nik"
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Glass bump • continuous full-body action, preserve contact and screen direction.",
+      "audio": []
+    },
+    {
+      "name": "Turn",
+      "duration": 3.66,
+      "from": [
+        -3.1,
+        1.5,
+        3.3
+      ],
+      "to": [
+        -3.1,
+        1.5,
+        3.3
+      ],
+      "aim": [
+        0,
+        1.25,
+        0.5
+      ],
+      "endAim": [
+        0,
+        1.25,
+        0.5
+      ],
+      "lens": 36,
+      "endLens": 36,
+      "roll": 0,
+      "focus": 4.184793901735186,
+      "endFocus": 4.184793901735186,
+      "stop": 11,
+      "vig": 0.22,
+      "dist": 0,
+      "ease": "Linear",
+      "light": "Daylight",
+      "set": "Studio",
+      "items": [
+        {
+          "type": "Actor",
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "yaw": 0,
+          "scale": 1,
+          "action": {
+            "kind": "Turn",
+            "turn": 140,
+            "steps": 2,
+            "period": 0.6,
+            "away": 1.5,
+            "skip": 0,
+            "clock": 3.66
+          },
+          "look": {
+            "preset": "Mila"
+          }
+        }
+      ],
+      "marks": [],
+      "prompt": "Turn • continuous full-body action, preserve contact and screen direction.",
+      "audio": []
     }
   ]
 }
