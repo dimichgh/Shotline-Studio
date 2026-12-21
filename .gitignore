@@ -8,3 +8,4 @@ studio/
 # lock files are not committed (a local install can write a private registry host into them)
 package-lock.json
 yarn.lock
+.openai/

@@ -5,7 +5,7 @@
 On this Mac, open Launch.command or run the commands below in this folder. The studio requires Node 22+, Google Chrome, and FFmpeg on PATH. The client renders with WebGL 2. Text-to-speech uses macOS say, or espeak-ng on other systems. The example includes embedded audio.
 
 ```sh
-npm ci
+npm install
 node configure.js
 npm start
 ```
@@ -118,7 +118,7 @@ npm test
 Install Node 22+ and Google Chrome, then run these commands in the extracted directory. The CLI starts its own loopback server and temporary headless Chrome session. Render operations work without a hosted login or model API key.
 
 ```sh
-npm ci
+npm install
 node cli.js demo film.json
 node cli.js validate film.json
 node cli.js inspect film.json
