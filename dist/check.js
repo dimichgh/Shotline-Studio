@@ -122,6 +122,13 @@ export function check(p) {
           keep(-d, d < c.min, `${c.apart.join(" and ")} are ${r2(d)} m apart (at least ${c.min})`);
           continue;
         }
+        if (c.shy) {
+          const [a, b] = c.shy.map((x) => fig[x]);
+          if (!a || !b) continue;
+          const off = Math.max(angle(a.look, b.eyes.clone().sub(a.eyes).normalize()), angle(b.look, a.eyes.clone().sub(b.eyes).normalize()));
+          keep(-off, off < 14 && a.lids < 0.5 && b.lids < 0.5, `${c.shy.join(" and ")} ${off < 14 ? "look at each other at the same moment" : "never meet eyes"}`);
+          continue;
+        }
         const f = fig[c.who];
         if (!f) continue;
         if (c.looks != null || c.unaware != null) {
@@ -161,9 +168,9 @@ export function check(p) {
         const f = fig[name],
           at = screen(f.eyes),
           big = size(f);
-        if (at.on && f.lids < 0.5 && big > 0.55) {
+        if (at.on && f.lids < 0.5 && big > 0.25) {
           const lens = angle(f.look, cam.position.clone().sub(f.eyes).normalize());
-          if (lens < 4 && !(s.intent || []).some((c) => c.who === name && c.looks === "lens")) say(notes, j, "lens " + name, t, `${name} looks into the lens (${r2(lens)}°)`);
+          if (lens < (big > 0.55 ? 4 : 6) && !(s.intent || []).some((c) => c.who === name && c.looks === "lens")) say(notes, j, "lens " + name, t, `${name} looks into the lens (${r2(lens)}°)`);
         }
         if (at.on && !screen(f.top).on && big < 1.6 && screen(f.top).y > 1) say(notes, j, "crop " + name, t, `the top of ${name}'s head is cut off in a shot this wide`);
         if (nav && !(f.o.stopAt != null && f.o.stopAt === f.o.startAt)) {
@@ -226,7 +233,7 @@ export function check(p) {
         const gap = last.fig[lead].base.distanceTo(first.fig[lead].base);
         if (gap > 0.6 && !p.shots[j].jump) say(fails, j, "place " + lead, 0, `${lead} jumps ${r2(gap)} m across the cut`);
       }
-      if (JSON.stringify(p.shots[j - 1].world) !== JSON.stringify(s.world) || p.shots[j - 1].set !== s.set || p.shots[j - 1].light !== s.light) say(fails, j, "world", 0, "same scene, but the set or light is different from the shot before");
+      if (!p.shots[j].jump && JSON.stringify(p.shots[j - 1].world) !== JSON.stringify(s.world) || p.shots[j - 1].set !== s.set || p.shots[j - 1].light !== s.light) say(fails, j, "world", 0, "same scene, but the set or light is different from the shot before");
     }
     last = end;
     shots.push({ name: s.name, intent: (s.intent || []).length, measured });

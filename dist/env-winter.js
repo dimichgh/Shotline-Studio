@@ -807,7 +807,41 @@ const bollardLights = {
   },
 };
 
+// One person's line of boot prints pressed into snow, walking toward +z from the origin; turn bends the line (degrees
+// over its length, + toward +x). Static: frame them behind the walker, not ahead.
+const bootPrints = {
+  size: [0.5, 0.03, 4],
+  options: { length: 4, turn: 0, straight: 0, small: false },
+  build(k, o) {
+    const len = clamp(o.length, 0.5, 20), step = o.small ? 0.58 : 0.68, s = o.small ? 0.86 : 1;
+    let x = 0, z = 0;
+    for (let i = 0; i * step < len; i++) {
+      const u = Math.max(0, i * step - o.straight) / Math.max(0.1, len - o.straight), a = (o.turn * Math.min(1, u * 1.4) * Math.PI) / 180, side = i % 2 ? 1 : -1;
+      const px = x + side * 0.1 * Math.cos(a), pz = z - side * 0.1 * Math.sin(a), ry = (a * 180) / Math.PI;
+      const f = (d) => [px + Math.sin(a) * d, pz + Math.cos(a) * d];
+      const [bx, bz] = f(0.05 * s), [hx, hz] = f(-0.1 * s);
+      k.box("#6f7f98", bx, 0.006, bz, 0.105 * s, 0.006, 0.17 * s, { ry });
+      k.box("#6f7f98", hx, 0.006, hz, 0.08 * s, 0.006, 0.09 * s, { ry });
+      k.box("#e6edf7", bx, 0.003, bz, 0.135 * s, 0.006, 0.2 * s, { ry });
+      x += Math.sin(a) * step;
+      z += Math.cos(a) * step;
+    }
+  },
+};
+// Fresh snow settled on something: a shoulder, a hat, a parcel.
+const snowCap = {
+  size: [0.17, 0.05, 0.14],
+  options: {},
+  build(k) {
+    k.ball("#f4f8ff", 0, 0.012, 0, 0.085, 0.026, 0.07);
+    k.ball("#ffffff", 0.025, 0.024, 0.01, 0.05, 0.022, 0.045);
+    k.ball("#ffffff", -0.035, 0.018, -0.012, 0.042, 0.02, 0.038);
+  },
+};
+
 export const winter = {
+  "Boot prints": bootPrints,
+  "Snow cap": snowCap,
   "Christmas tree": christmasTree,
   "Market stall": marketStall,
   "String lights": stringLights,

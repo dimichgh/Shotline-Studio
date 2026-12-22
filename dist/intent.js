@@ -9,6 +9,7 @@
 //   {who, reaches: target, hand: "left"|"right", ...}  the arm is up and points at it
 //   {who, shows: "eyes"|"face"|"left hand"|"right hand"|"feet"|"body", from?, to?}  in frame and not hidden by anyone
 //   {apart: [a, b], min}                               metres
+//   {shy: [a, b]}                                      they never look at each other at the same moment
 //   {who, focus: true, from?, to?}                     sharp
 //   {order: [event, event, ...]}                       events in this order through the whole project
 //     event: {who, does: "steps"|"stops"|"ice"|"ice hand"|"ice face"|"lifts"|"calls"|"leaves", hand?}
@@ -84,6 +85,10 @@ export function verifyIntent(p) {
       }
       if (c.apart) {
         ok(c.apart.length === 2 && c.apart.every(known) && c.min > 0, say);
+        continue;
+      }
+      if (c.shy) {
+        ok(c.shy.length === 2 && c.shy.every(known), say);
         continue;
       }
       ok(typeof c.who === "string" && known(c.who), say);

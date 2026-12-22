@@ -6,7 +6,7 @@
 const G = 0.15; // pavement height: the square and the quay are level with it
 const at = (kind, x, z, yaw = 0, options = {}, y = 0) => ({ kind, pos: [x, y, z], yaw, options });
 
-function winterCity() {
+function winterCity(go = true) {
   const p = [],
     styles = ["Stone", "Plaster", "Brick", "Stone", "Plaster"];
   const slab = (x, z, width, depth, kind) => p.push(at("Ground", x, z, 0, { width, depth, kind, thick: 0.6 }, G));
@@ -17,7 +17,7 @@ function winterCity() {
   // the street
   for (const x of [-50, -10, 30]) p.push(at("Road", x + 10, 4, 0, { length: 40 }), at("Pavement", x + 10, -2, 0, { length: 40 }), at("Pavement", x + 10, 10, 180, { length: 40 }));
   p.push(at("Crosswalk", 2, 4, 0, { width: 4, length: 8 }));
-  p.push(at("Signal", 4.7, -0.5, 0, { go: true }, G), at("Signal", -0.7, 8.5, 180, { go: true }, G));
+  p.push(at("Signal", 4.7, -0.5, 0, { go }, G), at("Signal", -0.7, 8.5, 180, { go }, G));
   for (const x of [-42, -30, -14, 10, 24, 40]) p.push(at("Street lamp", x, -0.7, 0, {}, G));
   for (const x of [-36, -20, -7, 14, 32]) p.push(at("Street lamp", x, 8.7, 0, {}, G));
   p.push(at("Bus shelter", -24, -2.6, 0, {}, G), at("Bin", -21, -1.6, 0, {}, G), at("Mailbox", 8, 11, 180, {}, G), at("Steam grate", 7, -1.4, 0, {}, G));
@@ -89,4 +89,5 @@ export const presets = {
     ],
   },
   "Winter city": { base: -3.6, pieces: winterCity() },
+  "Winter city, red light": { base: -3.6, pieces: winterCity(false) },
 };

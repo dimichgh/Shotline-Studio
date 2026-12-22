@@ -33,6 +33,8 @@ const cases = {
   "feet in the air": [(p) => { B(p).pos[1] = B(p).end[1] = 0.3; }, /above the ground/],
   "bodies overlap": [(p) => { p.shots[0].items.push(actor("C", [1.6, 0, 1.6], [1.6, 0, 3.1], 0, {})); }, /bodies overlap/],
   "he jumps across a cut": [(p) => { const s = structuredClone(p.shots[0]); s.name = "Close"; s.intent = [{ who: "A", looks: "B" }]; s.lens = s.endLens = 70; s.items[0].pos = s.items[0].end = [1, 0, -1.5]; p.shots.push(s); }, /jumps .* across the cut/],
+  "they look at each other at once": [(p) => { B(p).yaw = 180; B(p).gaze = [{ at: 0, target: "A" }]; p.shots[0].intent = [{ shy: ["A", "B"] }]; }, /look at each other at the same moment/],
+  "a glance into the lens in a wide shot": [(p) => { A(p).gaze = [{ at: 0, target: [0.6, 1.5, 6] }]; p.shots[0].intent = [{ who: "A", shows: "face" }]; }, /A looks into the lens/],
   "no intent": [(p) => { delete p.shots[0].intent; }, /no intent written/],
 };
 try {

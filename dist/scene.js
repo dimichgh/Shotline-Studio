@@ -5,6 +5,7 @@ import { grade, fragment } from "./optical.js";
 import { actor } from "./actor.js";
 import { position, heading } from "./performance.js";
 import { iceShell } from "./ice.js";
+import { buildPlastic, plasticActor } from "./plastic.js";
 import { gazeAt } from "./intent.js";
 import { speechLevel } from "./sound.js";
 import * as T from "./three.js";
@@ -185,7 +186,8 @@ for (let i = 0; i < 800; i++)
   );
 bake(land);
 const street = buildStreet(scene);
-const world = buildWorld(scene, contactShade);
+const world = buildWorld(scene, contactShade),
+  plastic = buildPlastic(scene);
 scene.add(sun.target);
 // Walk heights and obstacles of a World shot (play mode, agents).
 export function navigation(s) {
@@ -254,9 +256,9 @@ function ship(g) {
 }
 let objs = [],
   signature = "";
-function rebuild(items) {
+function rebuild(items, solid = false) {
   let key = JSON.stringify(
-    items.map((o) => [o.type, o.action, o.action ? o.scale : null, lookSignature(o), !!o.ice]),
+    items.map((o) => [o.type, o.action, o.action ? o.scale : null, lookSignature(o), !!o.ice, solid]),
   );
   if (key === signature) return;
   signature = key;
@@ -277,6 +279,7 @@ function rebuild(items) {
       actor(g, o);
       if (o.action) stage(g, o, { group, box, ball });
       if (o.ice) g.ice = iceShell(g);
+      if (solid) g.plastic = plasticActor(g);
     } else if (o.type === "Rock")
       rock(g, 0x693936, 0, 0.32, 0, 0.95, 0.66, 0.75);
     else if (o.type === "Crate") {
@@ -312,7 +315,7 @@ export function ground(x, y, s, t, a, sensor) {
   return p && p.length() < 100 ? p.toArray() : null;
 }
 function setup(s, t, p, w, h, plan = false) {
-  rebuild(s.items);
+  rebuild(s.items, !!s.plastic);
   let q = camera(s, t, w / h, p.sensor);
   t = q.st;
   let desert = s.set === "Canyon",
@@ -359,6 +362,7 @@ function setup(s, t, p, w, h, plan = false) {
         city || built ? (night ? 0x161d2b : day ? 0xc9d3df : 0x6d5a5a) : night ? 0x35446d : day ? 0xc1d7eb : 0xf5986b,
         desert ? 0.027 : city ? 0.018 : built ? w0.fog : 0.006,
       );
+  world.blink(plastic(s, t, h));
   contactCount.value = 0;
   objs.forEach((g, i) => {
     let o = s.items[i];
@@ -368,6 +372,7 @@ function setup(s, t, p, w, h, plan = false) {
     g.perform?.(o, t, t * s.duration, speechLevel(s, i, t * s.duration), gazeAt(s, i, t));
     g.scale.setScalar(o.scale);
     g.ice?.(o, t, s.light === "Moonlight");
+    g.plastic?.(o, t);
     if (g.limbs) {
       const step = gait(o, t);
       g.position.y += step.bob * o.scale;

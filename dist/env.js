@@ -10,6 +10,7 @@ import { winter } from "./env-winter.js";
 import { river } from "./env-river.js";
 import { rooms } from "./env-rooms.js";
 import { presets } from "./env-presets.js";
+import { plasticShade } from "./plastic.js";
 
 export const kits = { Basics: basics, City: city, Winter: winter, River: river, Rooms: rooms };
 export const pieces = Object.assign({}, ...Object.values(kits));
@@ -206,6 +207,9 @@ export function buildWorld(scene, shade) {
   };
   shade?.(mats.matte);
   shade?.(mats.satin);
+  plasticShade(mats.matte, "world");
+  plasticShade(mats.satin, "world");
+  plasticShade(mats.glow, "glow");
   const pool = Array.from({ length: POOL }, () => {
     const l = new T.PointLight(0xffffff, 0, 16, 1.4);
     g.add(l);
@@ -242,6 +246,10 @@ export function buildWorld(scene, shade) {
   return {
     group: g,
     nav: () => nav,
+    // practicals within reach of a blinking signal follow it
+    blink({ on, blink }) {
+      for (const p of pool) p.visible = on || !blink.some((b) => Math.hypot(p.position.x - b[0], p.position.y - b[1], p.position.z - b[2]) < 1);
+    },
     update(s, visible) {
       g.visible = visible;
       if (!visible) return;
