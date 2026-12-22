@@ -55,6 +55,7 @@ function head(g, L) {
     hair = hex(L.hair),
     trim = hex(L.trim);
   let h = node(g, 0, 1.637, 0.014);
+  g.userData.head = h;
   h.scale.setScalar(0.001);
   let gauss = (x, y, a, b) => exp((-x * x) / (a * a) - (y * y) / (b * b));
   function surface(x, y) {
@@ -304,6 +305,7 @@ function head(g, L) {
   return (f, sec, voice) => {
     f.blink = max(f.blink, clamp(1 - abs(((sec + 0.8) % 3.27) - 1.63) / 0.105));
     h.rotation.set(f.nod * 0.43, f.turn * 0.78, f.tilt * 0.42);
+    h.userData.face = f;
     parts.forEach((fn) => fn(f));
     f.purse = clamp(f.purse + voice.round * 0.83);
     let jaw = clamp(f.jaw + voice.open * 0.84),
@@ -426,10 +428,10 @@ export function actor(g, o = {}) {
   }
   g.rig = { body, limbs };
   g.soles = limbs.map((l) => l.foot);
-  g.perform = (o, t, seconds, voice) => {
+  g.perform = (o, t, seconds, voice, look) => {
     if (o.action) {
       const state = motion(o, bodyTime(o, t)),
-        f = faceAt(o, t);
+        f = { ...faceAt(o, t), ...look };
       if (state.press != null) f.press = max(f.press || 0, state.press);
       if (state.look) f.turn = max(-1, min(1, (f.turn || 0) + state.look));
       if (state.nod) f.nod = max(-1, min(1, (f.nod || 0) + state.nod));
@@ -447,7 +449,7 @@ export function actor(g, o = {}) {
       step = gait(o, bodyTime(o, t)),
       j = jointsAt(o, t);
     body.position.y = step.bob;
-    animate(faceAt(o, t), seconds, voice);
+    animate({ ...faceAt(o, t), ...look }, seconds, voice);
     for (let limb of limbs) {
       let { a, b, k } = limb;
       let side = k > 0 ? "left" : "right",

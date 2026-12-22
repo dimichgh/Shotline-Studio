@@ -4,6 +4,15 @@
 import * as T from "./three.js";
 export const iceDefaults = { from: 0, to: 1, start: 0, end: 1 };
 export function iceLevel(o, t) {
+  const keys = o.ice?.keys; // [{at, level}], for a climb that runs on across cuts
+  if (keys) {
+    const n = keys.findIndex((k) => k.at > t);
+    if (n === 0) return keys[0].level;
+    if (n < 0) return keys.at(-1).level;
+    const a = keys[n - 1],
+      b = keys[n];
+    return a.level + ((b.level - a.level) * (t - a.at)) / (b.at - a.at);
+  }
   const i = { ...iceDefaults, ...o.ice },
     q = Math.max(0, Math.min(1, (t - i.start) / Math.max(1e-6, i.end - i.start)));
   return i.from + (i.to - i.from) * q * q * (3 - 2 * q);

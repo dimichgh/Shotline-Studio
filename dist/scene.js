@@ -5,6 +5,7 @@ import { grade, fragment } from "./optical.js";
 import { actor } from "./actor.js";
 import { position, heading } from "./performance.js";
 import { iceShell } from "./ice.js";
+import { gazeAt } from "./intent.js";
 import { speechLevel } from "./sound.js";
 import * as T from "./three.js";
 import { mergeGeometries } from "./utils.js";
@@ -363,7 +364,8 @@ function setup(s, t, p, w, h, plan = false) {
     let o = s.items[i];
     g.position.fromArray(position(o, t));
     g.rotation.y = (heading(o, t) * Math.PI) / 180;
-    g.perform?.(o, t, t * s.duration, speechLevel(s, i, t * s.duration));
+    g.visible = !o.hidden;
+    g.perform?.(o, t, t * s.duration, speechLevel(s, i, t * s.duration), gazeAt(s, i, t));
     g.scale.setScalar(o.scale);
     g.ice?.(o, t, s.light === "Moonlight");
     if (g.limbs) {
@@ -406,6 +408,13 @@ function setup(s, t, p, w, h, plan = false) {
     top.updateProjectionMatrix();
   }
   return q;
+}
+// The posed scene without drawing it, for measuring.
+export function poseAt(s, t, p) {
+  const aspect = p.aspect.split(":").reduce((a, b) => a / b),
+    shot = setup(s, t, p, 1000 * aspect, 1000);
+  scene.updateMatrixWorld(true);
+  return { objs, camera: cam, shot };
 }
 export function render(s, t, p, w, h, plan = false, depthOnly = false) {
   let q = setup(s, t, p, w, h, plan);

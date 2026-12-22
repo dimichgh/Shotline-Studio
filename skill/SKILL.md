@@ -111,6 +111,23 @@ registration.
    frames from `sl frame`. Turn stylized frames into photo first frames with an image model ("keep exactly its
    camera, framing and layout"), and name the stand-ins so they are not painted literally.
 
+## Directing a scene (do this every time, in this order)
+
+1. **Intent first.** For every shot write `intent` before placing anything: who looks at whom, who doesn't know, what each
+   gesture reaches for, what must be seen, what is sharp, and the order of events through the scene. The list of claims is
+   at the top of `dist/intent.js`.
+2. **Never set a gaze by hand.** `gaze: [{at, target: "Name"}]` aims head and eyes. Someone who has left the frame stays in
+   the scene (`hidden: true` if the camera would hit them), so there is something true to look at.
+3. **One performance, several films.** Block the action once on one timeline, then cover it at least three ways with
+   different ideas, not three lenses on one idea: whose moment is it, what does the other person not see, what is the
+   smallest detail that tells it, what is the last image.
+4. **`node cli.js check a.json[,b.json]`** measures the posed figures: gaze, reach, visibility, focus, order, distances, feet
+   on the ground, overlaps, cuts. Nothing is shown to anyone while it says NOT READY. A mistake it misses becomes a new
+   rule and a new planted mistake in `check-test.js`.
+5. **Watch it at 3 to 4 frames a second yourself.** The check knows what was claimed, not whether it moves anyone.
+6. **An independent reviewer** (a fresh agent, strongest model, high effort) gets the versions under neutral names with the
+   story and the rules, not your preference. Fix what is right in the criticism, check again, then show the best one.
+
 ## Building a new environment
 
 1. Reuse pieces; a preset is a list of them in `dist/env-presets.js` (a function is fine: `winterCity()`).

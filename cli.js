@@ -19,6 +19,7 @@ if (
   ![
     "passes",
     "review",
+    "check",
     "stems",
     "validate",
     "inspect",
@@ -31,11 +32,12 @@ if (
   ].includes(cmd)
 ) {
   console.log(
-    "node cli.js catalog | review project.json | passes project.json new-directory [width] | demo project.json | validate project.json | inspect project.json | pack project.json pack.json | stems project.json directory | render project.json film.mp4 [width] | frame/marked/depth project.json still.png [width] [seconds] | cameras project.json sheet.png [width] [seconds]",
+    "node cli.js catalog | review project.json | check project.json | passes project.json new-directory [width] | demo project.json | validate project.json | inspect project.json | pack project.json pack.json | stems project.json directory | render project.json film.mp4 [width] | frame/marked/depth project.json still.png [width] [seconds] | cameras project.json sheet.png [width] [seconds]",
   );
   process.exit();
 }
-let project = validate(JSON.parse(readFileSync(input, "utf8")));
+const inputs = cmd === "check" ? input.split(",") : [input]; // check takes several, comma separated
+let project = validate(JSON.parse(readFileSync(inputs[0], "utf8")));
 if (cmd === "review") {
   console.log(JSON.stringify(report(project), null, 2));
   process.exit();
@@ -81,7 +83,17 @@ try {
   await page.goto("http://127.0.0.1:" + server.address().port + "/?cli");
   await page.waitForFunction(() => !!window.shotline);
   await page.evaluate((q) => window.shotline.replace(q), project);
-  if (cmd === "passes") {
+  if (cmd === "check") {
+    for (const f of inputs) {
+      if (f !== inputs[0]) await page.evaluate((q) => window.shotline.replace(q), validate(JSON.parse(readFileSync(f, "utf8"))));
+      const data = await page.evaluate(() => window.shotline.check());
+      console.log("=== " + f);
+      for (const q of data.shots) console.log(`${q.name}${Object.values(q.measured).map((x) => "\n   " + x).join("")}`);
+      for (const [mark, list] of [["FAIL", data.fails], ["note", data.notes]]) for (const f of list) console.log(`${mark}  ${f.at} s  ${f.shot}: ${f.text}`);
+      console.log(data.ok ? "OK: every stated intent holds\n" : "NOT READY: " + data.fails.length + " to fix\n");
+      if (!data.ok) process.exitCode = 1;
+    }
+  } else if (cmd === "passes") {
     console.log(
       await passes(page, project, output, Number(process.argv[5] || 640)),
     );

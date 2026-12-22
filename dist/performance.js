@@ -193,7 +193,11 @@ export function verifyExtras(p) {
       }
       for (const k of ["startAt", "stopAt"]) if (o[k] != null) range(o[k], 0, 1, k);
       if (o.ice != null) {
-        ok(o.type === "Actor" && typeof o.ice === "object" && Object.keys(o.ice).every((k) => ["from", "to", "start", "end"].includes(k)), "ice");
+        ok(o.type === "Actor" && typeof o.ice === "object" && Object.keys(o.ice).every((k) => ["from", "to", "start", "end", "keys"].includes(k)), "ice");
+        for (const k of o.ice.keys || []) {
+          range(k.at, 0, 1, "ice time");
+          range(k.level, 0, 1.4, "ice level");
+        }
         for (const k of ["from", "to", "start", "end"]) if (o.ice[k] != null) range(o.ice[k], 0, 1.4, "ice " + k);
       }
     }

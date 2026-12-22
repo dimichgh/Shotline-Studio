@@ -1,3 +1,4 @@
+import { check as checkDraft } from "./check.js";
 import {
   actions,
   limits,
@@ -3247,6 +3248,7 @@ document.onkeydown = (e) => {
 window.shotline = {
   catalog: () => clone(catalog),
   report: () => report(p),
+  check: () => checkDraft(p),
   camera: (sec, width = 1280) => {
     let [j, f] = locate(p, sec);
     return cameraData(
