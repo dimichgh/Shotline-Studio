@@ -1,7 +1,7 @@
 import { motion, poseRig } from "./actions.js";
 import { gait, plant } from "./gait.js";
 import * as T from "./three.js";
-import { faceAt, bodyTime } from "./performance.js";
+import { faceAt, bodyTime, jointsAt } from "./performance.js";
 import { resolveLook } from "./world.js";
 const { sin, cos, abs, sqrt, PI, exp, max, min } = Math,
   V = T.Vector3,
@@ -445,7 +445,7 @@ export function actor(g, o = {}) {
           : "Idle"),
       run = pose === "Run",
       step = gait(o, bodyTime(o, t)),
-      j = o.joints || {};
+      j = jointsAt(o, t);
     body.position.y = step.bob;
     animate(faceAt(o, t), seconds, voice);
     for (let limb of limbs) {
@@ -470,7 +470,7 @@ export function actor(g, o = {}) {
       b.rotation.set(
         (run ? -1.21 : pose === "Palms" ? -1.85 : -0.14) + offset("Elbow"),
         0,
-        pose === "Wave" && k < 0 ? -1.05 + 0.46 * sin(seconds * 7) : 0,
+        (pose === "Wave" && k < 0 ? -1.05 + 0.46 * sin(seconds * 7) : 0) + offset("Sway"),
       );
       plant(step, limb, offset("Leg"), offset("Knee"));
     }

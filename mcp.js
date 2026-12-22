@@ -187,7 +187,7 @@ tool(
 );
 tool(
   "actor_animate",
-  "Set start, end, intermediate XYZ path or facing angles. stopAt (0..1 of the shot): the body stops dead mid-move while the face goes on; startAt = stopAt holds one instant. turns: facing along a path, degrees from yaw at even times, first 0 (replaces endYaw). ice {from, to, start, end}: a clear coat of ice climbs the body, 0 soles to 1 over the head.",
+  "Set start, end, intermediate XYZ path or facing angles. stopAt (0..1 of the shot): the body stops dead mid-move while the face goes on; startAt = stopAt holds one instant. turns: facing along a path, degrees from yaw at even times, first 0 (replaces endYaw). jointKeys [{at 0..1, values: {leftArm: -150, leftElbow, leftSway...}}]: arms moved over time, in degrees. ice {from, to, start, end}: a clear coat of ice climbs the body, 0 soles to 1 over the head.",
   {
     ...actor,
     startAt: num,
@@ -199,6 +199,7 @@ tool(
     yaw: num,
     endYaw: num,
     turns: arr,
+    jointKeys: arr,
   },
   ["actor"],
 );

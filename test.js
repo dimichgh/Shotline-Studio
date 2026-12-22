@@ -102,7 +102,7 @@ try {
     await call("world_piece", { action: "Remove", index: 1 });
     const w = (await call("project_read")).project.shots[0].world;
     assert.deepEqual(w.pieces, [{ kind: "Bench", pos: [1, 0, -2], yaw: 90, options: { length: 2.4 } }]);
-    await call("actor_animate", { actor: 0, stopAt: 0.5, ice: { from: 0, to: 1 } });
+    await call("actor_animate", { actor: 0, stopAt: 0.5, ice: { from: 0, to: 1 }, jointKeys: [{ at: 0, values: {} }, { at: 1, values: { leftArm: -150, leftSway: 20 } }] });
     await call("frame_render", { width: 320, seconds: 0 });
     await call("lighting_set", { set: "Studio", light: "Daylight" });
   }

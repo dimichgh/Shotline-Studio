@@ -92,6 +92,26 @@ export function heading(o, t) {
     n = Math.max(0, Math.min(o.turns.length - 2, Math.floor(f)));
   return o.yaw + o.turns[n] + (o.turns[n + 1] - o.turns[n]) * (f - n);
 }
+export const jointNames = ["leftArm", "rightArm", "leftElbow", "rightElbow", "leftSway", "rightSway", "leftLeg", "rightLeg", "leftKnee", "rightKnee"];
+// Joint angles at shot time t: `joints`, then `jointKeys` [{at, values}] on top. Like the face they run in shot time,
+// so an arm can go on moving after stopAt has stopped the walk.
+export function jointsAt(o, t) {
+  const base = o.joints || {},
+    keys = o.jointKeys;
+  if (!keys?.length) return base;
+  const n = keys.findIndex((k) => k.at > t),
+    b = keys[n < 0 ? keys.length - 1 : n],
+    a = n > 0 ? keys[n - 1] : b;
+  let u = a === b ? 0 : (t - a.at) / (b.at - a.at);
+  u = u * u * (3 - 2 * u);
+  const out = { ...base };
+  for (const k of new Set([...Object.keys(a.values), ...Object.keys(b.values)])) {
+    const x = a.values[k] ?? base[k] ?? 0,
+      y = b.values[k] ?? base[k] ?? 0;
+    out[k] = x + (y - x) * u;
+  }
+  return out;
+}
 export function faceAt(o, t) {
   const get = (k) => ({ ...moods[k.mood || "Neutral"], ...k.values });
   let keys = [{ at: 0, mood: o.mood, values: o.face }, ...(o.keys || [])].sort(
@@ -150,21 +170,21 @@ export function verifyExtras(p) {
           range(v, -1, 1, n);
         }
       }
-      for (let [k, v] of Object.entries(o.joints || {})) {
-        ok(
-          [
-            "leftArm",
-            "rightArm",
-            "leftElbow",
-            "rightElbow",
-            "leftLeg",
-            "rightLeg",
-            "leftKnee",
-            "rightKnee",
-          ].includes(k),
-          "joint",
-        );
-        range(v, -180, 180, "joint angle");
+      const angles = (joints) => {
+        for (let [k, v] of Object.entries(joints || {})) {
+          ok(jointNames.includes(k), "joint");
+          range(v, -180, 180, "joint angle");
+        }
+      };
+      angles(o.joints);
+      if (o.jointKeys != null) {
+        ok(Array.isArray(o.jointKeys) && o.jointKeys.length <= 60, "jointKeys");
+        o.jointKeys.forEach((k, i) => {
+          range(k.at, 0, 1, "joint key time");
+          ok(!i || k.at > o.jointKeys[i - 1].at, "joint keys in time order");
+          ok(k.values && typeof k.values === "object", "joint key values");
+          angles(k.values);
+        });
       }
       if (o.endYaw != null) range(o.endYaw, -360, 360, "endYaw");
       if (o.turns != null) {
@@ -174,7 +194,7 @@ export function verifyExtras(p) {
       for (const k of ["startAt", "stopAt"]) if (o[k] != null) range(o[k], 0, 1, k);
       if (o.ice != null) {
         ok(o.type === "Actor" && typeof o.ice === "object" && Object.keys(o.ice).every((k) => ["from", "to", "start", "end"].includes(k)), "ice");
-        for (const k of ["from", "to", "start", "end"]) if (o.ice[k] != null) range(o.ice[k], 0, 1, "ice " + k);
+        for (const k of ["from", "to", "start", "end"]) if (o.ice[k] != null) range(o.ice[k], 0, 1.4, "ice " + k);
       }
     }
     if (s.follow != null)

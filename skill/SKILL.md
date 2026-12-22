@@ -53,7 +53,7 @@ registration.
   Enter keeps it, F changes the view, G flies a free camera. **Cameras** tab: every camera of the shot live in one grid
   (`sl cameras` for a still of it); click one to make it the shot's camera.
 - `stopAt` (0..1): an actor's body stops dead mid-move while the face plays on; `startAt` = `stopAt` holds that instant in a
-  later cut. `ice: {from, to, start, end}`: a clear coat of ice climbs the body (0 soles, 1 over the head).
+  later cut. `jointKeys: [{at, values}]` moves arms over time (a raised hand, a wave), also after `stopAt`. `ice: {from, to, start, end}`: a clear coat of ice climbs the body (0 soles, 1 over the head).
 - Sets: Canyon, Studio, Plate, World, **Street** (a city street along X: road `street.road=[zNear,zFar]` default [-6, 2],
   snowy pavements `pavement` 4 m wide and `curb` 0.15 m high beyond each curb, facades with lit windows, street
   lamps that glow under Sunset and Moonlight). Lights: Sunset, Daylight, Moonlight. Night city: Street +
