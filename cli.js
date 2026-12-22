@@ -27,10 +27,11 @@ if (
     "frame",
     "marked",
     "depth",
+    "cameras",
   ].includes(cmd)
 ) {
   console.log(
-    "node cli.js catalog | review project.json | passes project.json new-directory [width] | demo project.json | validate project.json | inspect project.json | pack project.json pack.json | stems project.json directory | render project.json film.mp4 [width] | frame/marked/depth project.json still.png [width] [seconds]",
+    "node cli.js catalog | review project.json | passes project.json new-directory [width] | demo project.json | validate project.json | inspect project.json | pack project.json pack.json | stems project.json directory | render project.json film.mp4 [width] | frame/marked/depth project.json still.png [width] [seconds] | cameras project.json sheet.png [width] [seconds]",
   );
   process.exit();
 }
@@ -116,6 +117,7 @@ try {
         if (cmd === "inspect") return a.inspect();
         if (cmd === "pack") return a.pack();
         if (cmd === "depth") return a.depth(+sec, +width);
+        if (cmd === "cameras") return a.cameras(+sec, +width);
         if (cmd !== "render") return a.frame(+sec, cmd === "marked", +width);
         let movie = await a.video(+width, (f) => {
           if (Math.round(f * 100) % 10 === 0)

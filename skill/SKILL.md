@@ -43,7 +43,18 @@ registration.
   `duration, from/to (camera), aim/endAim, lens/endLens (mm on a 36 mm gate), focus/endFocus, stop, ease
   (Smooth|Linear|Hold), set, light, items[], marks[], prompt, audio[], fx[]`, optional `cine` (camera lab: body,
   glass, stock, `temperature` white balance...), `street`.
-- Sets: Canyon, Studio, Plate, **Street** (a city street along X: road `street.road=[zNear,zFar]` default [-6, 2],
+- **World** set: any environment built from placed pieces. `world: {preset, pieces: [{kind, pos, yaw, scale, options}], base,
+  fog, sky}`; a shot's own pieces are added to the preset's. Presets: `Winter city` (one map: square, market, rink, road and
+  crossing, houses, quay, frozen river, footbridge, skyline; coordinates in `dist/env-presets.js`), `Christmas room`,
+  `Empty lot`. Kits in `dist/env-*.js` (Basics, City, Winter, River, Rooms); list them with `sl call world_catalog`, place
+  with `world_piece`. Every shot of a scene uses the same world, so backgrounds match across cuts. Only the 10 lights that
+  matter most to the shot are lit. Look at a piece with `node skill/piece.mjs out.png "Market stall"`.
+- **Play** tab: walk an actor with WASD, R records the walk as the shot's blocking (path and `turns`, facing at even times),
+  Enter keeps it, F changes the view, G flies a free camera. **Cameras** tab: every camera of the shot live in one grid
+  (`sl cameras` for a still of it); click one to make it the shot's camera.
+- `stopAt` (0..1): an actor's body stops dead mid-move while the face plays on; `startAt` = `stopAt` holds that instant in a
+  later cut. `ice: {from, to, start, end}`: a clear coat of ice climbs the body (0 soles, 1 over the head).
+- Sets: Canyon, Studio, Plate, World, **Street** (a city street along X: road `street.road=[zNear,zFar]` default [-6, 2],
   snowy pavements `pavement` 4 m wide and `curb` 0.15 m high beyond each curb, facades with lit windows, street
   lamps that glow under Sunset and Moonlight). Lights: Sunset, Daylight, Moonlight. Night city: Street +
   Moonlight + `cine.temperature` about 4400 + a Snow fx.
@@ -99,6 +110,16 @@ registration.
 4. **Hand off to video models** with `sl refs` (first/last frames per shot, depth, masks, the shot's prompt) or
    frames from `sl frame`. Turn stylized frames into photo first frames with an image model ("keep exactly its
    camera, framing and layout"), and name the stand-ins so they are not painted literally.
+
+## Building a new environment
+
+1. Reuse pieces; a preset is a list of them in `dist/env-presets.js` (a function is fine: `winterCity()`).
+2. A missing piece goes in a kit: `{size, options: {defaults}, build(k, o)}`, drawn with `k.box/cyl/cone/ball/wedge/rod` in
+   layers matte, satin, glow or glass, plus `k.light`, `k.walk` (surfaces to stand on) and `k.solid` (cannot walk through).
+   No loose three.js meshes: the builder merges everything, which keeps an 830,000-triangle city at a few draw calls and
+   the depth and motion passes correct.
+3. Keep coplanar faces 5 mm apart, check each piece at eye level with an actor beside it, by night and by day.
+4. Validation, the editor's pickers and the agent tools read the kits, so nothing else needs a change.
 
 ## Changing the studio
 

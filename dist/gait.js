@@ -1,10 +1,10 @@
 import { Vector3 as V, Quaternion } from "./three.js";
-import { position } from "./performance.js";
+import { position, heading } from "./performance.js";
 const { sin, cos, PI, min, max, hypot, sqrt } = Math,
   up = new V(0, 1, 0),
   down = new V(0, -1, 0);
 const clamp = (x) => max(0, min(1, x));
-const yaw = (o, t) => ((o.yaw + ((o.endYaw ?? o.yaw) - o.yaw) * t) * PI) / 180;
+const yaw = (o, t) => (heading(o, t) * PI) / 180;
 
 // Travel is measured in unscaled rig meters. Turns also consume stride distance.
 // Each anchor is sampled on the original timed polyline, independent of playback history.

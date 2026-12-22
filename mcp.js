@@ -35,6 +35,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { work, url } from "./server.js";
 import { item, demo, clone, validate, total } from "./dist/model.js";
+import { kits, pieces, presets as worlds, worldDefaults } from "./dist/env.js";
 import { sets, lights, lookPresets, lookKeys, defaultStreet } from "./dist/world.js";
 import {
   actionAudio,
@@ -186,14 +187,18 @@ tool(
 );
 tool(
   "actor_animate",
-  "Set start, end, intermediate XYZ path or facing angles.",
+  "Set start, end, intermediate XYZ path or facing angles. stopAt (0..1 of the shot): the body stops dead mid-move while the face goes on; startAt = stopAt holds one instant. turns: facing along a path, degrees from yaw at even times, first 0 (replaces endYaw). ice {from, to, start, end}: a clear coat of ice climbs the body, 0 soles to 1 over the head.",
   {
     ...actor,
+    startAt: num,
+    stopAt: num,
+    ice: obj,
     pos: vec,
     end: vec,
     path: { ...arr, items: vec },
     yaw: num,
     endYaw: num,
+    turns: arr,
   },
   ["actor"],
 );
@@ -250,7 +255,25 @@ tool("lighting_set", "Set environment and key light.", {
       "Street set only. road: [near z, far z] of the asphalt in meters (the street runs along X); pavement: width beyond each curb; curb: height; lamps: street lamps on/off. Defaults " +
       JSON.stringify(defaultStreet),
   },
+  world: {
+    type: "object",
+    description:
+      "World set only: {preset, pieces: [{kind, pos, yaw, scale, options}], base, fog, sky}. See world_catalog; world_piece places single pieces.",
+  },
 });
+tool(
+  "world_catalog",
+  "List world presets and the kits of pieces (buildings, market, bridge, rooms...) with size in meters and default options.",
+  {},
+  [],
+  true,
+);
+tool(
+  "world_piece",
+  "Add, change or remove one piece of a shot's world (switches the shot to the World set). Add needs kind; Change and Remove need index into world.pieces. Preset pieces are fixed; your own pieces are added to them.",
+  { ...shot, action: choice(["Add", "Change", "Remove"]), index: int, kind: choice(Object.keys(pieces)), pos: vec, yaw: num, scale: num, options: obj },
+  ["action"],
+);
 tool(
   "actor_look",
   "Set an Actor's look: preset (" +
@@ -471,6 +494,12 @@ async function call(name, args) {
   let { shot = 0, actor, revision: expected, ...fields } = args;
   if (expected != null && expected !== revision)
     throw Error("Stale revision. Call project_read.");
+  if (name === "world_catalog")
+    return {
+      defaults: worldDefaults,
+      presets: Object.fromEntries(Object.entries(worlds).map(([k, w]) => [k, { base: w.base, pieces: w.pieces.length }])),
+      kits: Object.fromEntries(Object.entries(kits).map(([k, kit]) => [k, Object.fromEntries(Object.entries(kit).map(([n, q]) => [n, { size: q.size, options: q.options }]))])),
+    };
   if (name === "action_catalog")
     return Object.fromEntries(
       Object.entries(actions).map(([kind, defaults]) => [
@@ -572,10 +601,26 @@ async function call(name, args) {
     if (fields.frame && o.action) frameAction(s, p, actor);
     if (fields.sound || s.audio?.some((c) => c.actionCue && c.actor === actor))
       actionAudio(s, actor);
+  } else if (name === "world_piece") {
+    const { action, index, ...piece } = fields;
+    s.set = "World";
+    const list = ((s.world ??= {}).pieces ??= []);
+    if (action === "Add") {
+      if (!piece.kind) throw Error("Add needs a kind (see world_catalog)");
+      list.push(piece);
+    } else {
+      if (!list[index]) throw Error("No world piece at index " + index);
+      if (action === "Remove") list.splice(index, 1);
+      else {
+        if (piece.options && (!piece.kind || piece.kind === list[index].kind)) piece.options = { ...list[index].options, ...piece.options };
+        Object.assign(list[index], piece);
+      }
+    }
   } else if (name === "actor_animate" || name === "actor_set_pose") {
     if (name === "actor_set_pose" && o?.type !== "Actor")
       throw Error("Choose an Actor");
     if (name === "actor_animate" || fields.pose) delete o.action;
+    if (fields.endYaw != null && !fields.turns) delete o.turns;
     Object.assign(o, fields);
   } else if (name === "face_keyframe") {
     if (o?.type !== "Actor") throw Error("Choose an Actor");

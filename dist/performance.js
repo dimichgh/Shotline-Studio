@@ -71,12 +71,26 @@ export const presets = [
   "Chime",
   "File",
 ];
+// stopAt (0..1 of the shot): the body stops dead there, mid-step if need be; the face keeps playing its keys.
+// startAt: the body's time never runs before this; startAt = stopAt holds one instant of a move for a whole shot.
+export const bodyTime = (o, t) => Math.max(o.startAt ?? 0, Math.min(t, o.stopAt ?? 1));
 export function position(o, t) {
+  t = bodyTime(o, t);
   if (o.action) return actionPosition(o, t);
   let arr = [o.pos, ...o.path, o.end],
     f = t * (arr.length - 1),
     n = Math.min(arr.length - 2, Math.floor(f));
   return arr[n].map((x, j) => x + (arr[n + 1][j] - x) * (f - n));
+}
+// Facing in degrees at shot time t: one sweep from yaw to endYaw, or through `turns`, degrees from yaw at even times
+// (first 0), for a walk that turns corners. A staged action keeps the opening yaw.
+export function heading(o, t) {
+  if (o.action) return o.yaw;
+  t = bodyTime(o, t);
+  if (!o.turns?.length) return o.yaw + ((o.endYaw ?? o.yaw) - o.yaw) * t;
+  const f = t * (o.turns.length - 1),
+    n = Math.max(0, Math.min(o.turns.length - 2, Math.floor(f)));
+  return o.yaw + o.turns[n] + (o.turns[n + 1] - o.turns[n]) * (f - n);
 }
 export function faceAt(o, t) {
   const get = (k) => ({ ...moods[k.mood || "Neutral"], ...k.values });
@@ -153,6 +167,15 @@ export function verifyExtras(p) {
         range(v, -180, 180, "joint angle");
       }
       if (o.endYaw != null) range(o.endYaw, -360, 360, "endYaw");
+      if (o.turns != null) {
+        ok(Array.isArray(o.turns) && o.turns.length > 1 && o.turns.length <= 60 && o.turns[0] === 0, "turns");
+        o.turns.forEach((x) => range(x, -7200, 7200, "turns"));
+      }
+      for (const k of ["startAt", "stopAt"]) if (o[k] != null) range(o[k], 0, 1, k);
+      if (o.ice != null) {
+        ok(o.type === "Actor" && typeof o.ice === "object" && Object.keys(o.ice).every((k) => ["from", "to", "start", "end"].includes(k)), "ice");
+        for (const k of ["from", "to", "start", "end"]) if (o.ice[k] != null) range(o.ice[k], 0, 1, "ice " + k);
+      }
     }
     if (s.follow != null)
       ok(Number.isInteger(s.follow) && s.items[s.follow], "follow index");

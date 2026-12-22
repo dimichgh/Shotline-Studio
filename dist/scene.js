@@ -3,11 +3,13 @@ import { gait, plant } from "./gait.js";
 import { updateCamera, opticsFor } from "./cine.js";
 import { grade, fragment } from "./optical.js";
 import { actor } from "./actor.js";
-import { position } from "./performance.js";
+import { position, heading } from "./performance.js";
+import { iceShell } from "./ice.js";
 import { speechLevel } from "./sound.js";
 import * as T from "./three.js";
 import { mergeGeometries } from "./utils.js";
 import { buildStreet, lookSignature } from "./world.js";
+import { buildWorld, worldOf, baseOf } from "./env.js";
 const V = T.Vector3,
   scene = new T.Scene(),
   cam = new T.PerspectiveCamera(45, 1, 0.035, 500),
@@ -106,7 +108,8 @@ let land = group(scene),
 // Shade the floor itself so the contact cue never writes extra IDs or depth.
 const contacts = Array.from({ length: 32 }, () => new T.Vector4()),
   contactCount = { value: 0 };
-floor.material.onBeforeCompile = (shader) => {
+const contactShade = (material) => {
+ material.onBeforeCompile = (shader) => {
   shader.uniforms.contacts = { value: contacts };
   shader.uniforms.contactCount = contactCount;
   shader.vertexShader =
@@ -128,7 +131,9 @@ floor.material.onBeforeCompile = (shader) => {
  }
  #include <opaque_fragment>`,
     );
+ };
 };
+contactShade(floor.material);
 for (let i = 0; i < 110; i++) {
   let a = i * 2.4,
     r = 38 + rand() * 68,
@@ -179,6 +184,15 @@ for (let i = 0; i < 800; i++)
   );
 bake(land);
 const street = buildStreet(scene);
+const world = buildWorld(scene, contactShade);
+scene.add(sun.target);
+// Walk heights and obstacles of a World shot (play mode, agents).
+export function navigation(s) {
+  world.update(s, s.set === "World");
+  return s.set === "World" ? world.nav() : null;
+}
+// The overhead view follows the shot in a World and stays on the stage origin elsewhere.
+export const planCenter = (s) => (s.set === "World" ? [(s.aim[0] + s.endAim[0]) / 2, (s.aim[2] + s.endAim[2]) / 2] : [0, -3]);
 let guides = [];
 function astronaut(g) {
   let white = 0xeaddc7,
@@ -241,7 +255,7 @@ let objs = [],
   signature = "";
 function rebuild(items) {
   let key = JSON.stringify(
-    items.map((o) => [o.type, o.action, o.action ? o.scale : null, lookSignature(o)]),
+    items.map((o) => [o.type, o.action, o.action ? o.scale : null, lookSignature(o), !!o.ice]),
   );
   if (key === signature) return;
   signature = key;
@@ -261,6 +275,7 @@ function rebuild(items) {
     else if (o.type === "Actor") {
       actor(g, o);
       if (o.action) stage(g, o, { group, box, ball });
+      if (o.ice) g.ice = iceShell(g);
     } else if (o.type === "Rock")
       rock(g, 0x693936, 0, 0.32, 0, 0.95, 0.66, 0.75);
     else if (o.type === "Crate") {
@@ -308,13 +323,23 @@ function setup(s, t, p, w, h, plan = false) {
       : 2.25
     : 0;
   land.visible = desert;
-  const city = s.set === "Street";
+  const city = s.set === "Street",
+    built = s.set === "World",
+    w0 = built ? worldOf(s) : null;
   street.update(s, city);
+  world.update(s, built);
+  floor.position.y = -0.1 + (built ? baseOf(w0) : 0);
   for (const m of guides) m.visible = plan;
-  floor.material.color.set(desert ? 0xae6049 : city ? 0x3a3f49 : 0x73747f);
-  sky.visible = !plan && s.set !== "Plate";
+  floor.material.color.set(desert ? 0xae6049 : city ? 0x3a3f49 : built ? 0x8f9bab : 0x73747f);
+  sky.visible = !plan && s.set !== "Plate" && (!built || w0.sky);
   floor.visible = s.set !== "Plate" || plan;
   sun.position.set(6, day ? 28 : 9, -32);
+  sun.target.position.set(0, 0, 0);
+  if (built) {
+    const c = s.aim.map((x, i) => (x + s.endAim[i]) / 2);
+    sun.target.position.set(c[0], baseOf(w0), c[2]);
+    sun.position.set(c[0] + 14, baseOf(w0) + 34, c[2] - 18);
+  }
   sun.intensity = night ? 0.82 : day ? 3 : 2.55;
   sun.color.set(night ? 0x86bcff : day ? 0xfffaff : 0xffca84);
   skyLight.intensity = night ? 0.39 : 1.48;
@@ -330,18 +355,17 @@ function setup(s, t, p, w, h, plan = false) {
   scene.fog = plan
     ? null
     : new T.FogExp2(
-        city ? (night ? 0x161d2b : day ? 0xc9d3df : 0x6d5a5a) : night ? 0x35446d : day ? 0xc1d7eb : 0xf5986b,
-        desert ? 0.027 : city ? 0.018 : 0.006,
+        city || built ? (night ? 0x161d2b : day ? 0xc9d3df : 0x6d5a5a) : night ? 0x35446d : day ? 0xc1d7eb : 0xf5986b,
+        desert ? 0.027 : city ? 0.018 : built ? w0.fog : 0.006,
       );
   contactCount.value = 0;
   objs.forEach((g, i) => {
     let o = s.items[i];
     g.position.fromArray(position(o, t));
-    g.rotation.y =
-      ((o.yaw + (o.action ? 0 : ((o.endYaw ?? o.yaw) - o.yaw) * t)) * Math.PI) /
-      180;
+    g.rotation.y = (heading(o, t) * Math.PI) / 180;
     g.perform?.(o, t, t * s.duration, speechLevel(s, i, t * s.duration));
     g.scale.setScalar(o.scale);
+    g.ice?.(o, t, s.light === "Moonlight");
     if (g.limbs) {
       const step = gait(o, t);
       g.position.y += step.bob * o.scale;
@@ -371,9 +395,10 @@ function setup(s, t, p, w, h, plan = false) {
   helper.visible = grid.visible = plan;
   if (plan) {
     helper.update();
-    top.position.set(0, 40, -3);
+    const [cx, cz] = planCenter(s);
+    top.position.set(cx, 40, cz);
     top.up.set(0, 0, -1);
-    top.lookAt(0, 0, -3);
+    top.lookAt(cx, 0, cz);
     top.left = (-13 * w) / h;
     top.right = -top.left;
     top.top = 13;
@@ -484,6 +509,7 @@ export function pickFocus(s, t, p, x, y) {
       ...(floor.visible ? [floor] : []),
       ...(land.visible ? [land] : []),
       ...(street.group.visible ? [street.group] : []),
+      ...(world.group.visible ? [world.group] : []),
     ],
     true,
   )[0];

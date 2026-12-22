@@ -1070,3 +1070,104 @@ section.big {
     padding: 8px;
   }
 }
+#hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+#hudStatus,
+#hudKeys {
+  position: absolute;
+  top: 10px;
+  background: #11131bd9;
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 12px;
+}
+#hudStatus {
+  left: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+#hudStatus.rec {
+  background: #9c2f3f;
+  color: white;
+  font-weight: 600;
+}
+#hudKeys {
+  right: 10px;
+  color: #b7b8c5;
+  font-size: 11px;
+  line-height: 1.55;
+  opacity: 0.85;
+}
+#hudKeys b {
+  display: inline-block;
+  min-width: 108px;
+  margin-right: 6px;
+  color: #d4c6ff;
+  font-weight: 600;
+}
+#hudCount {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 110px;
+  font-weight: 700;
+  color: white;
+  text-shadow: 0 4px 30px #000c;
+}
+#hudBar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+#hudBar > * {
+  pointer-events: auto;
+}
+#hudBar button:not(.primary),
+#hudBar select,
+#hudBar input,
+#hudBar span {
+  background: #1c1d26e8;
+}
+#hudBar span {
+  padding: 9px 12px;
+  border-radius: 6px;
+}
+#hudBar input {
+  width: 130px;
+}
+.piece {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  margin: 6px 0;
+  padding: 0 9px;
+}
+.piece summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-size: 13px;
+}
+.piece summary small {
+  float: right;
+}
+.row input[type="checkbox"] {
+  width: auto;
+  margin-right: auto;
+  margin-left: 42%;
+}
+.row input[type="color"] {
+  padding: 2px;
+  height: 32px;
+}
+#pieceKind {
+  flex: 1;
+}

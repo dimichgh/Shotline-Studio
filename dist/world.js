@@ -1,8 +1,9 @@
 // Sets, looks and glass shared by the editor, the renderer and the agent tools.
 // World units are meters, +Y up. A street runs along X; its road spans street.road in Z.
 import * as T from "./three.js";
+import { verifyEnv } from "./env.js";
 
-export const sets = ["Canyon", "Studio", "Plate", "Street"];
+export const sets = ["Canyon", "Studio", "Plate", "Street", "World"];
 export const lights = ["Sunset", "Daylight", "Moonlight"];
 export const types = ["Explorer", "Actor", "Lander", "Rock", "Wall", "Crate"];
 export const hairStyles = ["Short", "Long", "Bun"];
@@ -113,6 +114,7 @@ export function verifyWorld(p) {
   };
   const color = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
   for (const s of p.shots) {
+    verifyEnv(s);
     // scene: an optional label grouping shots of one place and time (one wardrobe per scene)
     if (s.scene != null) ok(typeof s.scene === "string" && s.scene.length <= 80, "scene label");
     if (s.street != null) {

@@ -11,6 +11,7 @@
 //   sl sheet <s1,s2,...> --out sheet.jpg [--width W] [--cols N] [--file project.json]
 //   sl animatic --out film.mp4 [--width W] [--marked] [--file project.json]
 //   sl refs --out dir [--file project.json]      AI reference pack, unpacked (first/last frames, depth, masks)
+//   sl cameras <sec> [--width W] [--out f.png] [--file project.json]   the shot camera and its takes in one grid
 //   sl review [--file project.json]    camera_review: focus, axis, composition, occlusion, speed
 //   sl wardrobe [--file project.json]  each named actor must keep one look within a scene (shot.scene label)
 //   sl restart                         restart the service after changing dist/*.js or server code
@@ -155,6 +156,21 @@ try {
       width = flags.width || 1280,
       file = resolve(flags.out || "frame-" + sec + ".png");
     out({ ok: true, file: await frameTo(sec, width, file, { marked: flags.marked, depth: flags.depth, project: flags.file && resolve(flags.file) }) });
+  } else if (cmd === "cameras") {
+    const sec = args[0] ?? "0",
+      file = resolve(flags.out || "cameras-" + sec + ".png");
+    let project = flags.file && resolve(flags.file),
+      d;
+    if (!project) {
+      // render a read-only copy of the live project
+      await ensure();
+      d = scratch();
+      project = join(d, "live.json");
+      writeFileSync(project, JSON.stringify((await api("live")).project));
+    }
+    cli("cameras", project, file, String(flags.width || 1920), String(sec));
+    if (d) rmSync(d, { recursive: true, force: true });
+    out({ ok: true, file });
   } else if (cmd === "sheet") {
     const times = (args[0] || "").split(",").filter(Boolean),
       width = flags.width || 640,

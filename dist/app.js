@@ -31,7 +31,7 @@ import {
   cue,
   presets,
   faceAt,
-  position,
+  position, heading,
 } from "./performance.js";
 import {
   demo,
@@ -44,7 +44,31 @@ import {
   locate,
   bounds,
 } from "./model.js";
-import { render, ground, project, pickFocus } from "./scene.js";
+import { render, ground, project, pickFocus, navigation } from "./scene.js";
+import { kits, pieces, presets as worlds, worldOf, baseOf } from "./env.js";
+import * as basicsKit from "./env-basics.js";
+import {
+  playable,
+  front,
+  startState,
+  step,
+  walker,
+  liveTime,
+  sampleOf,
+  resample,
+  commit,
+  viewShot,
+  framing as liveFraming,
+  orbit,
+  fly,
+  flyFrom,
+  flyView,
+  setCamera,
+  addCamera,
+  swapTake,
+  cameras,
+  gridLayout,
+} from "./play.js";
 import { Muxer, ArrayBufferTarget } from "./mux.js";
 const $ = (id) => document.getElementById(id),
   ic = (n) => '<i data-lucide="' + n + '"></i>',
@@ -77,6 +101,7 @@ let picking = false,
   photos = {},
   thumbs = [],
   timer,
+  game = null, // Play mode state while the Play view is open
   notice;
 const shot = () => p.shots[i],
   now = () => start(p, i) + t * shot().duration,
@@ -166,6 +191,8 @@ async function pull() {
     dirty ||
     busy ||
     playing ||
+    game?.rec ||
+    game?.review ||
     dialog.open ||
     ["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement.tagName)
   )
@@ -185,6 +212,8 @@ async function pull() {
       dirty ||
       busy ||
       playing ||
+      game?.rec ||
+      game?.review ||
       dialog.open ||
       ink.hasPointerCapture?.(1)
     )
@@ -246,6 +275,11 @@ function remember() {
 }
 function change(fn) {
   if (busy) return;
+  if (game?.rec) {
+    toast("Stop the take first (R or Esc).");
+    return panel();
+  }
+  if (game) game.review = null;
   remember();
   try {
     fn();
@@ -259,7 +293,8 @@ function change(fn) {
   }
 }
 function undo(a, b) {
-  if (!a.length || busy) return;
+  if (!a.length || busy || game?.rec) return;
+  if (game) game.review = null;
   pause();
   b.push([p, i, t]);
   [p, i, t] = a.pop();
@@ -319,7 +354,7 @@ function strokes(c, marks, mask = false) {
   }
   c.restore();
 }
-function frame(canvas, s, f, w, plan = false, marks = false) {
+function frame(canvas, s, f, w, plan = false, marks = false, quick = false) {
   let h = Math.round(w / ratio(p) / 2) * 2;
   canvas.width = w;
   canvas.height = h;
@@ -340,10 +375,10 @@ function frame(canvas, s, f, w, plan = false, marks = false) {
   const cine = s.cine || {},
     readout = cine.readout ?? bodies[cine.body]?.readout ?? 0;
   let samples =
-    plan || !cine.shutter
+    plan || quick || !cine.shutter
       ? 1
       : Math.max(1, Math.round(cine.motionSamples ?? 4));
-  let bands = plan || readout === 0 ? 1 : playing ? 2 : 6;
+  let bands = plan || quick || readout === 0 ? 1 : playing ? 2 : 6;
   if (playing) samples = Math.min(samples, 2);
   if (bands * samples === 1) c.drawImage(render(s, f, p, w, h, plan), 0, 0);
   else {
@@ -419,7 +454,16 @@ function overlay() {
     if (!playing) strokes(c, shot().marks);
   }
 }
+function clock() {
+  $("time").textContent = tc(now());
+  if ($("head")) $("head").style.left = (now() / total(p)) * 100 + "%";
+}
 function paint() {
+  if (view === "Play") return clock(); // Play mode draws on its own frames
+  if (view === "Cameras") {
+    paintCameras();
+    return clock();
+  }
   let a = $("monitor"),
     w = Math.max(
       1,
@@ -434,8 +478,7 @@ function paint() {
     view === "Overhead",
   );
   overlay();
-  $("time").textContent = tc(now());
-  if ($("head")) $("head").style.left = (now() / total(p)) * 100 + "%";
+  clock();
 }
 function tabs(id, choices, value, fn) {
   $(id).innerHTML = choices
@@ -656,6 +699,7 @@ function pause() {
   icons();
 }
 on("play", () => {
+  if (game?.rec) return;
   if (playing) {
     pause();
     paint();
@@ -707,7 +751,8 @@ on("add", () =>
       });
       for (let o of s.items) {
         o.end = position(o, end.st);
-        if (o.endYaw != null) o.endYaw = o.yaw + (o.endYaw - o.yaw) * end.st;
+        if (o.turns || o.endYaw != null) o.endYaw = ((heading(o, end.st) % 360) + 540) % 360 - 180;
+        delete o.turns;
       }
       s.cine.moves = [];
       s.cine.keys = [];
@@ -729,7 +774,9 @@ on("add", () =>
         o.keys = [];
         o.mood = "Neutral";
       }
-      if (o.endYaw != null) o.yaw = o.endYaw;
+      if (o.turns) o.yaw = ((heading(o, 1) % 360) + 540) % 360 - 180;
+      else if (o.endYaw != null) o.yaw = o.endYaw;
+      delete o.turns;
       if (o.action) {
         if (!s.cine) o.end = position(o, 1);
         delete o.action;
@@ -1559,6 +1606,7 @@ function panel() {
       ) +
       control("Fill", s.fillPower ?? 1, 0, 3, 0.05, (v) => (s.fillPower = v)) +
       button("plate", "Import background image", "outline wide") +
+      (s.set === "World" ? "<hr>" + worldPanel(s) : "") +
       "<hr>" +
       title("Cast & props", "box") +
       '<div class="actions"><select id="kind">' +
@@ -1641,11 +1689,13 @@ function panel() {
       }),
     );
   binds.forEach((fn) => fn());
+  for (let el of $("panel").querySelectorAll("details.piece"))
+    el.ontoggle = () => openPieces[el.open ? "add" : "delete"](+el.dataset.n);
   icons();
   if (tab === "Camera")
     on("pickFocus", () => {
       drawing(false);
-      view = "Camera";
+      setView("Camera");
       views();
       paint();
       picking = true;
@@ -1781,10 +1831,12 @@ function views() {
     [
       ["Camera", "video"],
       ["Overhead", "map"],
+      ["Play", "gamepad-2"],
+      ["Cameras", "layout-grid"],
     ],
     view,
     (x) => {
-      view = x;
+      setView(x);
       drawing(false);
       paint();
     },
@@ -1795,7 +1847,7 @@ function drawing(b) {
   picking = false;
   pause();
   draw = b;
-  if (b) view = "Camera";
+  if (b) setView("Camera");
   views();
   $("draw").classList.toggle("active", b);
   $("drawbar").hidden = !b;
@@ -1855,6 +1907,8 @@ const ink = $("ink"),
   };
 ink.onpointerdown = (e) => {
   if (busy) return;
+  if (view === "Play") return look(e);
+  if (view === "Cameras") return pickCamera(e);
   pause();
   let s = shot(),
     a = pt(e),
@@ -1929,8 +1983,9 @@ ink.onpointerdown = (e) => {
   };
 };
 ink.onwheel = (e) => {
-  if (draw || busy) return;
+  if (draw || busy || view === "Cameras") return;
   e.preventDefault();
+  if (view === "Play") return zoom(e);
   let s = shot();
   change(
     () =>
@@ -2358,9 +2413,816 @@ on("export", () => {
     }
   });
 });
+// ------------------------------------------------------------------ multicam
+// The shot camera and its takes at one moment, in one image. Cells render one after another.
+function grid(canvas, s, f, width, quick = false) {
+  let list = cameras(s),
+    { cols, rows } = gridLayout(list.length),
+    w = Math.floor(width / cols / 2) * 2,
+    h = Math.round(w / ratio(p) / 2) * 2,
+    cell = cv();
+  canvas.width = w * cols;
+  canvas.height = h * rows;
+  let c = canvas.getContext("2d");
+  c.fillStyle = "#0b0c10";
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  list.forEach((v, n) => {
+    let x = (n % cols) * w,
+      y = Math.floor(n / cols) * h,
+      size = Math.max(11, Math.round(w / 34)),
+      text =
+        v.name +
+        " · " +
+        Math.round(sample(v.shot, f, ratio(p), p.sensor).lens) +
+        " mm";
+    c.drawImage(frame(cell, v.shot, f, w, false, false, quick), x, y);
+    c.font = "600 " + size + "px -apple-system, Arial, sans-serif";
+    c.textBaseline = "middle";
+    c.fillStyle = "#11131bd9";
+    c.fillRect(
+      x + 6,
+      y + 6,
+      Math.min(w - 12, c.measureText(text).width + size),
+      size * 1.8,
+    );
+    c.fillStyle = n ? "#ececf2" : "#d4c6ff";
+    c.fillText(text, x + 6 + size / 2, y + 6 + size * 0.95, w - 12 - size);
+    c.lineWidth = n ? 2 : 4;
+    c.strokeStyle = n ? "#0b0c10" : "#b59aff";
+    c.strokeRect(
+      x + c.lineWidth / 2,
+      y + c.lineWidth / 2,
+      w - c.lineWidth,
+      h - c.lineWidth,
+    );
+  });
+  return canvas;
+}
+// Fit the #frame box holding both canvases into the monitor.
+function fitFrame(aspect) {
+  let a = $("monitor"),
+    w = Math.max(
+      1,
+      Math.min(a.clientWidth - 28, (a.clientHeight - 20) * aspect),
+    ),
+    css = "width:" + w + "px;height:" + w / aspect + "px";
+  if ($("frame").style.cssText !== css) $("frame").style.cssText = css;
+  return w;
+}
+function paintCameras() {
+  let { cols, rows } = gridLayout(cameras(shot()).length),
+    w = fitFrame((ratio(p) * cols) / rows);
+  grid(
+    $("screen"),
+    shot(),
+    t,
+    Math.max(480, Math.min(playing ? 1080 : 1600, Math.round(w * 1.5))),
+    true,
+  );
+  overlay();
+}
+function pickCamera(e) {
+  let list = cameras(shot()),
+    { cols, rows } = gridLayout(list.length),
+    [x, y] = pt(e),
+    n =
+      Math.min(rows - 1, Math.floor(y * rows)) * cols +
+      Math.min(cols - 1, Math.floor(x * cols));
+  if (n >= list.length) return;
+  if (!n)
+    return toast(
+      list.length > 1
+        ? "Already the shot camera."
+        : "Add cameras in Play (free camera) or save takes in the Camera lab.",
+    );
+  change(() => swapTake(shot(), n - 1));
+  toast(list[n].name + " is now the shot camera. ⌘Z restores.");
+}
+
+// ------------------------------------------------------------------ play mode
+const held = new Set(),
+  moveKeys = [
+    "KeyW",
+    "KeyA",
+    "KeyS",
+    "KeyD",
+    "KeyQ",
+    "KeyE",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "ShiftLeft",
+    "ShiftRight",
+  ],
+  camModes = { follow: "Follow", shoulder: "Shoulder", shot: "Shot camera" },
+  STEP = 1 / 60,
+  limit = (x, a, b) => Math.max(a, Math.min(b, x));
+const cast = (s) =>
+  s.items.map((_, n) => n).filter((n) => playable(s.items[n]));
+function setView(v) {
+  if (v === view) return;
+  if (view === "Play") leavePlay();
+  view = v;
+  if (v === "Play") enterPlay();
+}
+function enterPlay() {
+  pause();
+  let g = (game = {
+    shot: -1,
+    actor: -1,
+    mode: "follow",
+    orbit: { yaw: 0, pitch: 12, dist: 3.6 },
+    fly: null,
+    rec: null,
+    review: null,
+    st: null,
+    mark: null,
+    view: null,
+    last: performance.now(),
+    hud: "",
+  });
+  held.clear();
+  sync();
+  $("hud").hidden = false;
+  requestAnimationFrame(function tick() {
+    if (game !== g) return;
+    requestAnimationFrame(tick);
+    let time = performance.now(),
+      dt = Math.min(0.1, (time - g.last) / 1000);
+    g.last = time;
+    if (busy || dialog.open) return cancelTake();
+    sync();
+    update(time, dt);
+    drawPlay();
+    hud(time);
+  });
+}
+function leavePlay() {
+  cancelTake();
+  game = null;
+  held.clear();
+  $("hud").hidden = true;
+}
+const blockingOf = (o) =>
+  o
+    ? JSON.stringify([
+        o.pos,
+        o.path,
+        o.end,
+        o.yaw,
+        o.endYaw,
+        o.turns,
+        o.action,
+        o.startAt,
+        o.stopAt,
+      ])
+    : "";
+// Follow the selection: another shot or actor, or edited blocking, puts the character back on its mark.
+function sync() {
+  let s = shot(),
+    list = cast(s),
+    k = list.includes(idx) ? idx : (list[0] ?? -1),
+    other = game.shot !== i || game.actor !== k,
+    blocking = blockingOf(s.items[k]);
+  if (!other && blocking === game.blocking) return;
+  // "To mark" also puts the camera back behind the character
+  let behind = other || game.blocking === null;
+  if (other) {
+    cancelTake();
+    game.review = game.mark = null;
+  }
+  Object.assign(game, { shot: i, actor: k, blocking });
+  game.st = k < 0 ? null : startState(s.items[k], t, navigation(s));
+  if (behind && game.st) game.orbit.yaw = game.st.yaw;
+}
+const down = (...codes) => (codes.some((c) => held.has(c)) ? 1 : 0),
+  input = () => ({
+    x: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
+    y: down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
+    up: down("Space") - down("KeyC"),
+    run: !!down("ShiftLeft", "ShiftRight"),
+    turn: down("KeyQ") - down("KeyE"),
+  });
+function walk(dt, nav) {
+  let keys = input(),
+    before = game.st.yaw,
+    v = game.view;
+  keys.camYaw =
+    game.mode === "shot" && v
+      ? (Math.atan2(v.aim[0] - v.pos[0], v.aim[2] - v.pos[2]) * 180) / Math.PI
+      : game.orbit.yaw;
+  game.st = step(game.st, keys, dt, nav, shot().items[game.actor].scale);
+  // turning on the spot keeps the camera behind
+  if (!keys.x && !keys.y && keys.turn) game.orbit.yaw += game.st.yaw - before;
+}
+function update(time, dt) {
+  let s = shot(),
+    rec = game.rec;
+  if (game.fly) {
+    game.fly = fly(game.fly, input(), dt);
+    return;
+  }
+  if (!game.st) return;
+  if (rec?.phase === "count") {
+    if (time - rec.at >= 3000) startTake();
+    return;
+  }
+  let nav = navigation(s);
+  if (rec) {
+    let elapsed = Math.min((time - rec.base) / 1000, s.duration);
+    while (rec.sim + STEP <= elapsed + 1e-9) {
+      walk(STEP, nav);
+      rec.samples.push(sampleOf(game.st, (rec.sim += STEP)));
+    }
+    t = limit(elapsed / s.duration, 0, 1);
+    clock();
+    if (elapsed >= s.duration) finishTake();
+  } else if (game.review) {
+    t = (((time - game.review.at) / 1000) % s.duration) / s.duration;
+    clock();
+  } else
+    for (let left = dt; left > 1e-6; left -= STEP)
+      walk(Math.min(STEP, left), nav);
+}
+const headOf = () => {
+  let st = game.st;
+  return st && [st.x, st.y + 1.55 * shot().items[game.actor].scale, st.z];
+};
+function drawPlay() {
+  let s = shot(),
+    k = game.actor,
+    aspect = ratio(p),
+    fw = fitFrame(aspect),
+    w = Math.max(320, Math.min(1440, Math.round((fw * 1.4) / 2) * 2)),
+    h = Math.round(w / aspect / 2) * 2,
+    nav = navigation(s),
+    o = s.items[k],
+    time = game.review ? t : liveTime(t),
+    items = s.items,
+    here = game.st,
+    seen = null,
+    drawn = s;
+  if (game.review && o) {
+    let [x, y, z] = position(o, t);
+    here = { x, y, z };
+  } else if (o)
+    items = s.items.map((v, n) =>
+      n === k ? walker(o, game.st, t, nav) : v,
+    );
+  let live = { ...s, items };
+  if (game.fly && !game.review) {
+    seen = flyView(game.fly, headOf());
+    drawn = viewShot(live, seen);
+  } else if (game.mode !== "shot" && o) {
+    seen = orbit(
+      here,
+      { ...game.orbit, shoulder: game.mode === "shoulder" },
+      nav,
+      o.scale,
+      p.sensor,
+    );
+    drawn = Object.assign(viewShot(live, seen), {
+      stop: 11,
+      dist: 0,
+      vig: 0.12,
+    });
+  } else if (!game.review && o) {
+    seen = liveFraming(s, k, game.st, t, aspect, p.sensor);
+    drawn = viewShot(live, seen, { offsets: true });
+  }
+  game.view = seen ?? sample(s, t, aspect, p.sensor);
+  let canvas = $("screen"),
+    ink = $("ink");
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = ink.width = w;
+    canvas.height = ink.height = h;
+  }
+  ink.getContext("2d").clearRect(0, 0, w, h);
+  let c = canvas.getContext("2d");
+  c.drawImage(render(drawn, time, p, w, h), 0, 0);
+  composite(c, drawn, t);
+}
+
+function record() {
+  if (game.rec) return;
+  sync();
+  if (game.actor < 0) return toast("Add an Actor in the Scene tab first.");
+  pause();
+  idx = game.actor;
+  game.review = null;
+  game.fly = null;
+  game.st = {
+    ...game.st,
+    speed: 0,
+    stepping: false,
+    running: false,
+    phase: 0.5,
+  };
+  game.mark = { ...game.st };
+  game.markYaw = game.orbit.yaw;
+  game.rec = { phase: "count", at: performance.now() };
+  t = 0;
+  clock();
+}
+function startTake() {
+  // the shot clock runs once, with the sequence sound from the start of this shot
+  let base = audio.listen(p, start(p, i));
+  game.rec = {
+    phase: "rec",
+    base,
+    sim: 0,
+    samples: [sampleOf(game.st, 0)],
+  };
+}
+function finishTake() {
+  let rec = game.rec,
+    s = shot(),
+    k = game.actor;
+  audio.stop();
+  // stopped early: the character holds the last pose until the cut
+  if (rec.sim < s.duration - 1e-6)
+    rec.samples.push(sampleOf(game.st, s.duration));
+  let taken = resample(rec.samples, s.duration, front(s.items[k])),
+    before = history.at(-1);
+  game.samples = rec.samples;
+  game.rec = null;
+  t = 0;
+  change(() => {
+    let q = shot();
+    commit(q.items[k], taken);
+    if (q.audio?.some((c) => c.actionCue && c.actor === k)) actionAudio(q, k);
+  });
+  if (history.at(-1) !== before)
+    game.review = { entry: history.at(-1), at: performance.now() };
+}
+function cancelTake() {
+  if (!game?.rec) return;
+  audio.stop();
+  game.rec = null;
+  backToMark();
+  t = 0;
+  clock();
+}
+function keep() {
+  game.review = null;
+  t = 0;
+  sync();
+  clock();
+  toast("Take kept. ⌘Z restores the previous blocking.");
+}
+// Back to the previous blocking, standing on the mark where the take started.
+function discard() {
+  let { entry } = game.review;
+  game.review = null;
+  if (history.at(-1) === entry) undo(history, future);
+  else toast("The project changed after this take. Use Undo.");
+  t = 0;
+  sync();
+  backToMark();
+  clock();
+}
+function backToMark() {
+  game.st = { ...game.mark };
+  game.orbit.yaw = game.markYaw;
+}
+function retry() {
+  discard();
+  record();
+}
+function recordKey() {
+  if (game.review) retry();
+  else if (!game.rec) record();
+  else if (game.rec.phase === "count") cancelTake();
+  else finishTake();
+}
+function cycleCamera() {
+  if (game.fly) return;
+  let names = Object.keys(camModes);
+  game.mode = names[(names.indexOf(game.mode) + 1) % names.length];
+}
+function toggleFly() {
+  if (game.rec || game.review) return toast("Finish the take first.");
+  held.clear();
+  game.fly = game.fly ? null : flyFrom(game.view);
+}
+function useView(which) {
+  let view = flyView(game.fly, headOf()),
+    removed = [];
+  change(() => (removed = setCamera(shot(), which, view)));
+  toast(
+    (which === "start" ? "Start" : "End") +
+      " camera set" +
+      (removed.length ? "; camera " + removed.join(" and ") + " removed" : "") +
+      ". ⌘Z restores.",
+  );
+}
+function saveView() {
+  let view = flyView(game.fly, headOf()),
+    name = $("camName").value,
+    label;
+  change(() => (label = addCamera(shot(), name, view)));
+  if (label) toast("Added camera “" + label + "”. See the Cameras view.");
+}
+const legends = {
+  walk: [
+    ["W A S D / arrows", "move"],
+    ["Shift", "run"],
+    ["Q E", "turn"],
+    ["Drag · wheel", "orbit · zoom"],
+    ["F", "camera"],
+    ["G", "free camera"],
+    ["R", "record"],
+    ["Space", "play the shot"],
+  ],
+  fly: [
+    ["W A S D / arrows", "fly"],
+    ["Space · C", "up · down"],
+    ["Shift", "faster"],
+    ["Drag · wheel", "look · lens"],
+    ["G / Esc", "back"],
+  ],
+  rec: [
+    ["W A S D · Shift · Q E", "act"],
+    ["R", "stop and use"],
+    ["Esc", "cancel"],
+  ],
+  review: [
+    ["Enter", "keep"],
+    ["R", "retry"],
+    ["Esc", "discard"],
+  ],
+};
+function hud(time) {
+  let s = shot(),
+    rec = game.rec,
+    list = cast(s),
+    mode = rec ? "rec" : game.review ? "review" : game.fly ? "fly" : "walk",
+    names = list.map(
+      (n) => (s.items[n].name || s.items[n].type) + " " + (n + 1),
+    ),
+    key = JSON.stringify([
+      mode,
+      game.mode,
+      rec?.phase,
+      game.actor,
+      names,
+      s.takes?.length,
+    ]);
+  if (key !== game.hud) {
+    game.hud = key;
+    let act = [];
+    const b = (id, label, fn, cls = "outline") => {
+      act.push([id, fn]);
+      return button(id, label, cls);
+    };
+    let bar =
+      mode === "rec"
+        ? (rec.phase === "count"
+            ? ""
+            : b("hudStop", "■ Stop (R)", recordKey, "primary")) +
+          b("hudCancel", "Cancel (Esc)", cancelTake)
+        : mode === "review"
+          ? b("hudKeep", "Keep (Enter)", keep, "primary") +
+            b("hudRetry", "Retry (R)", retry) +
+            b("hudDiscard", "Discard (Esc)", discard)
+          : mode === "fly"
+            ? b("hudStart", "Set start", () => useView("start")) +
+              b("hudEnd", "Set end", () => useView("end")) +
+              '<input id="camName" aria-label="Camera name" maxlength="70" value="Camera ' +
+              ((s.takes?.length || 0) + 1) +
+              '">' +
+              b("hudAdd", "Add camera", saveView) +
+              b("hudBack", "Back (G)", toggleFly, "primary")
+            : (list.length
+                ? '<select id="hudActor" aria-label="Character">' +
+                  list
+                    .map(
+                      (n, j) =>
+                        '<option value="' +
+                        n +
+                        '"' +
+                        (n === game.actor ? " selected" : "") +
+                        ">" +
+                        esc(names[j]) +
+                        "</option>",
+                    )
+                    .join("") +
+                  "</select>"
+                : "<span>Add an Actor in the Scene tab.</span>") +
+              b("hudRecord", "● Record (R)", record, "primary") +
+              b(
+                "hudCamera",
+                "View: " + camModes[game.mode] + " (F)",
+                cycleCamera,
+              ) +
+              b("hudFly", "Free camera (G)", toggleFly) +
+              b("hudMark", "To mark", () => (game.blocking = null));
+    $("hud").innerHTML =
+      '<div id="hudStatus"></div><div id="hudKeys">' +
+      legends[mode]
+        .map(([k, v]) => "<div><b>" + k + "</b>" + v + "</div>")
+        .join("") +
+      '</div><div id="hudCount"></div><div id="hudBar">' +
+      bar +
+      "</div>";
+    for (let [id, fn] of act)
+      on(id, () => {
+        document.activeElement.blur();
+        fn();
+      });
+    if ($("hudActor"))
+      $("hudActor").onchange = (e) => {
+        idx = +e.target.value;
+        e.target.blur();
+        panel();
+      };
+  }
+  $("hudCount").textContent =
+    rec?.phase === "count"
+      ? Math.max(1, Math.ceil(3 - (time - rec.at) / 1000))
+      : "";
+  $("hudStatus").className = mode === "rec" ? "rec" : "";
+  $("hudStatus").textContent =
+    mode === "rec"
+      ? rec.phase === "count"
+        ? "Get ready"
+        : "● REC  " +
+          (t * s.duration).toFixed(1) +
+          " / " +
+          s.duration.toFixed(1) +
+          " s"
+      : mode === "review"
+        ? "Playing your take"
+        : mode === "fly"
+          ? "Free camera · " + Math.round(game.fly.lens) + " mm"
+          : camModes[game.mode] +
+            (game.mode === "shot" ? " · " + s.lens + " mm" : "");
+}
+function look(e) {
+  document.activeElement.blur();
+  ink.setPointerCapture(e.pointerId);
+  let x = e.clientX,
+    y = e.clientY;
+  ink.onpointermove = (e) => {
+    if (!game) return;
+    let dx = e.clientX - x,
+      dy = e.clientY - y;
+    x = e.clientX;
+    y = e.clientY;
+    if (game.fly) {
+      game.fly.yaw -= dx * 0.2;
+      game.fly.pitch = limit(game.fly.pitch - dy * 0.2, -85, 85);
+    } else {
+      game.orbit.yaw -= dx * 0.3;
+      game.orbit.pitch = limit(game.orbit.pitch + dy * 0.25, -15, 70);
+    }
+  };
+  ink.onlostpointercapture = () => (ink.onpointermove = null);
+}
+function zoom(e) {
+  if (!game) return;
+  if (game.fly)
+    game.fly.lens = limit(game.fly.lens + Math.sign(e.deltaY) * 2, 8, 300);
+  else
+    game.orbit.dist = limit(
+      game.orbit.dist * Math.exp(limit(e.deltaY, -100, 100) * 0.002),
+      1.2,
+      12,
+    );
+}
+// Keys used by Play mode; anything else falls through to the editor shortcuts.
+function playKey(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  let c = e.code,
+    used = true;
+  if (moveKeys.includes(c) || (game.fly && (c === "Space" || c === "KeyC")))
+    held.add(c);
+  else if (["KeyR", "KeyF", "KeyG"].includes(c)) {
+    if (!e.repeat)
+      ({ KeyR: recordKey, KeyF: cycleCamera, KeyG: toggleFly })[c]();
+  } else if (c === "Enter" && game.review) keep();
+  else if (c === "Escape" && (game.rec || game.review || game.fly)) {
+    if (game.rec) cancelTake();
+    else if (game.review) discard();
+    else toggleFly();
+  } else
+    used =
+      (c === "Space" && !!(game.rec || game.review)) ||
+      (c === "KeyC" && !!game.rec);
+  if (used) e.preventDefault();
+  return used;
+}
+document.onkeyup = (e) => held.delete(e.code);
+window.addEventListener("blur", () => {
+  held.clear();
+  cancelTake();
+});
+
+// ------------------------------------------------------------------ World pieces in the Scene tab
+const openPieces = new Set();
+function entry(label, value, type, commit) {
+  let id = "entry" + binds.length;
+  binds.push(
+    () =>
+      ($(id).onchange = (e) => {
+        let el = e.target;
+        if (type === "number" && el.value.trim() === "") return panel();
+        change(() =>
+          commit(
+            type === "number"
+              ? Number(el.value)
+              : type === "checkbox"
+                ? el.checked
+                : el.value,
+          ),
+        );
+      }),
+  );
+  let attr =
+    ' id="' + id + '" aria-label="' + esc(label) + '" type="' + type + '"';
+  return (
+    "<input" +
+    attr +
+    (type === "checkbox"
+      ? value
+        ? " checked"
+        : ""
+      : (type === "number" ? ' step="any"' : "") +
+        ' value="' +
+        esc(value) +
+        '"') +
+    ">"
+  );
+}
+const row = (label, html) =>
+  '<label class="row">' + esc(label) + html + "</label>";
+function optionField(piece, key, fallback) {
+  let value = piece.options?.[key] ?? fallback,
+    set = (v) => ((piece.options ??= {})[key] = v);
+  if (piece.kind === "Ground" && key === "kind" && basicsKit.groundKinds)
+    return row(
+      key,
+      selectBox(
+        "ground" + binds.length,
+        basicsKit.groundKinds.map((k) => [k, k]),
+        value,
+        (v) => change(() => set(v)),
+      ),
+    );
+  if (fallback === null)
+    return row(
+      key,
+      entry(
+        key,
+        value == null ? "" : JSON.stringify(value),
+        "text",
+        (text) => {
+          if (!text) return delete piece.options?.[key];
+          try {
+            set(JSON.parse(text));
+          } catch {
+            set(text);
+          }
+        },
+      ),
+    );
+  let type =
+    typeof fallback === "number"
+      ? "number"
+      : typeof fallback === "boolean"
+        ? "checkbox"
+        : /^#[0-9a-f]{6}$/i.test(fallback) && /^#[0-9a-f]{6}$/i.test(value)
+          ? "color"
+          : "text";
+  return row(key, entry(key, value, type, set));
+}
+function worldPanel(s) {
+  let w = worldOf(s),
+    own = s.world?.pieces || [],
+    fixed = w.preset ? worlds[w.preset]?.pieces.length : 0;
+  binds.push(() =>
+    on("addPiece", () =>
+      change(() => {
+        let kind = $("pieceKind").value,
+          base = baseOf(worldOf(s)),
+          mid = (n) => Math.round((s.aim[n] + s.endAim[n]) * 5) / 10;
+        let list = ((s.world ??= {}).pieces ??= []);
+        openPieces.clear();
+        openPieces.add(list.length);
+        // in front of the camera, on the ground of this world
+        list.push({
+          kind,
+          pos: [mid(0), Math.abs(base) < 0.05 ? 0 : base, mid(2)],
+          yaw: 0,
+          scale: 1,
+          options: {},
+        });
+      }),
+    ),
+  );
+  return (
+    title("World", "globe") +
+    '<label class="row">Preset</label>' +
+    selectBox(
+      "worldPreset",
+      [["", "None"], ...Object.keys(worlds).map((k) => [k, k])],
+      w.preset ?? "",
+      (v) =>
+        change(() => {
+          s.world ??= {};
+          if (v) s.world.preset = v;
+          else delete s.world.preset;
+        }),
+    ) +
+    '<div class="actions"><select id="pieceKind" aria-label="Piece">' +
+    Object.entries(kits)
+      .filter(([, kit]) => Object.keys(kit).length)
+      .map(
+        ([name, kit]) =>
+          '<optgroup label="' +
+          esc(name) +
+          '">' +
+          Object.keys(kit)
+            .map((k) => "<option>" + esc(k) + "</option>")
+            .join("") +
+          "</optgroup>",
+      )
+      .join("") +
+    "</select>" +
+    button("addPiece", "+ Add piece") +
+    "</div>" +
+    (fixed
+      ? "<p>" +
+        fixed +
+        " pieces come with the preset. Pieces listed below are this shot’s own.</p>"
+      : "") +
+    own
+      .map((piece, n) => {
+        let at = piece.pos || [0, 0, 0];
+        binds.push(() =>
+          on("removePiece" + n, () =>
+            change(() => {
+              openPieces.clear();
+              s.world.pieces.splice(n, 1);
+            }),
+          ),
+        );
+        return (
+          '<details class="piece" data-n="' +
+          n +
+          '"' +
+          (openPieces.has(n) ? " open" : "") +
+          "><summary>" +
+          esc(piece.kind) +
+          "<small>" +
+          +at[0].toFixed(1) +
+          ", " +
+          +at[2].toFixed(1) +
+          "</small></summary>" +
+          '<div class="row">Position · m</div><div class="triple">' +
+          [0, 1, 2]
+            .map(
+              (j) =>
+                "<label>" +
+                "XYZ"[j] +
+                entry(
+                  piece.kind + " " + "XYZ"[j],
+                  at[j],
+                  "number",
+                  (v) => ((piece.pos ??= [0, 0, 0])[j] = v),
+                ) +
+                "</label>",
+            )
+            .join("") +
+          "</div>" +
+          row(
+            "Rotation · °",
+            entry("Piece rotation", piece.yaw ?? 0, "number", (v) => {
+              piece.yaw = v;
+            }),
+          ) +
+          row(
+            "Scale",
+            entry("Piece scale", piece.scale ?? 1, "number", (v) => {
+              piece.scale = v;
+            }),
+          ) +
+          Object.entries(pieces[piece.kind]?.options || {})
+            .map(([k, v]) => optionField(piece, k, v))
+            .join("") +
+          button("removePiece" + n, "Remove piece", "wide") +
+          "</details>"
+        );
+      })
+      .join("")
+  );
+}
+
 document.onkeydown = (e) => {
   if (dialog.open || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName))
     return;
+  if (game && playKey(e)) return;
   if (e.key.toLowerCase() === "c" && !e.metaKey && !e.ctrlKey) {
     tab = "Camera";
     panel();
@@ -2423,6 +3285,21 @@ window.shotline = {
   },
   pack,
   video,
+  cameras: (sec, width = 1920) => {
+    let [j, f] = locate(p, sec);
+    return grid(cv(), p.shots[j], f, width).toDataURL();
+  },
+  playState: () =>
+    game &&
+    clone({
+      actor: game.actor,
+      state: game.st,
+      mode: game.mode,
+      fly: game.fly,
+      phase: game.rec?.phase ?? (game.review ? "review" : "walk"),
+      samples: game.rec?.samples ?? game.samples ?? null,
+      t,
+    }),
 };
 on("lane", () => {
   lane = lane === "Picture" ? "Audio" : "Picture";

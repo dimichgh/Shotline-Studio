@@ -92,6 +92,20 @@ try {
   await call("camera_rack_focus", { focus: 1.3, endFocus: 1 });
   await call("camera_follow_actor", { actor: 0 });
   await call("lighting_set", { light: "Daylight" });
+  {
+    const c = await call("world_catalog");
+    assert(c.presets["Winter city"].pieces > 50 && c.kits.City.Building);
+    await call("lighting_set", { set: "World", light: "Moonlight", world: { preset: "Empty lot" } });
+    await call("world_piece", { action: "Add", kind: "Bench", pos: [1, 0, -2] });
+    await call("world_piece", { action: "Add", kind: "Street lamp", pos: [-1, 0, -2] });
+    await call("world_piece", { action: "Change", index: 0, yaw: 90, options: { length: 2.4 } });
+    await call("world_piece", { action: "Remove", index: 1 });
+    const w = (await call("project_read")).project.shots[0].world;
+    assert.deepEqual(w.pieces, [{ kind: "Bench", pos: [1, 0, -2], yaw: 90, options: { length: 2.4 } }]);
+    await call("actor_animate", { actor: 0, stopAt: 0.5, ice: { from: 0, to: 1 } });
+    await call("frame_render", { width: 320, seconds: 0 });
+    await call("lighting_set", { set: "Studio", light: "Daylight" });
+  }
   await call("annotation_read");
   await call("motion_path_apply", { actor: 0, path: [[0.08, 0, 0]] });
   await call("timeline_edit", { settings: { duration: 1 } });

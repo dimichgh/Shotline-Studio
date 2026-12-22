@@ -1,7 +1,7 @@
 import { motion, torso, contacts } from "./actions.js";
 import { gait } from "./gait.js";
 import { Vector3 as V, PerspectiveCamera, Euler } from "./three.js";
-import { position, faceAt } from "./performance.js";
+import { position, heading, faceAt } from "./performance.js";
 import { bodies, glass, moves, stocks, framing } from "./catalog.js";
 export { bodies, glass, moves, stocks, framing };
 const { sin, cos, PI, min, max, abs } = Math,
@@ -212,7 +212,7 @@ export function compose(s, p, name, index = 0, opts = {}) {
 function eye(o, t, duration = 0) {
   if (o.type === "Actor") {
     let f = faceAt(o, t),
-      yaw = mix(o.yaw, o.endYaw ?? o.yaw, t) * rad,
+      yaw = heading(o, t) * rad,
       bob = o.action ? 0 : gait(o, t).bob;
     let pt = new V(0, 0.005, 0.094)
       .applyEuler(new Euler(f.nod * 0.43, f.turn * 0.78, f.tilt * 0.42))
@@ -232,7 +232,7 @@ function eye(o, t, duration = 0) {
       : o.type === "Explorer"
         ? 1.63 + gait(o, t).bob
         : sizes[o.type] * 0.5;
-  let a = mix(o.yaw, o.endYaw ?? o.yaw, t) * rad,
+  let a = heading(o, t) * rad,
     r = o.type === "Actor" ? 0.105 : o.type === "Explorer" ? -0.17 : 0;
   return v(position(o, t)).addScaledVector(
     new V(sin(a) * r, y, cos(a) * r),
@@ -488,10 +488,10 @@ export function sample(s, t, aspect, sensor) {
       case "lead":
       case "rear": {
         if (!o) break;
-        let heading =
-            mix(o.yaw, o.endYaw ?? o.yaw, st) * rad +
+        let front =
+            heading(o, st) * rad +
             (o.type === "Explorer" ? PI : 0),
-          forward = new V(sin(heading), 0, cos(heading)),
+          forward = new V(sin(front), 0, cos(front)),
           center = eye(o, st, s.duration);
         if (k === "pov") {
           manual = true;

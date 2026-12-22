@@ -1,7 +1,7 @@
 import { motion, poseRig } from "./actions.js";
 import { gait, plant } from "./gait.js";
 import * as T from "./three.js";
-import { faceAt } from "./performance.js";
+import { faceAt, bodyTime } from "./performance.js";
 import { resolveLook } from "./world.js";
 const { sin, cos, abs, sqrt, PI, exp, max, min } = Math,
   V = T.Vector3,
@@ -428,7 +428,7 @@ export function actor(g, o = {}) {
   g.soles = limbs.map((l) => l.foot);
   g.perform = (o, t, seconds, voice) => {
     if (o.action) {
-      const state = motion(o, t),
+      const state = motion(o, bodyTime(o, t)),
         f = faceAt(o, t);
       if (state.press != null) f.press = max(f.press || 0, state.press);
       if (state.look) f.turn = max(-1, min(1, (f.turn || 0) + state.look));
@@ -444,7 +444,7 @@ export function actor(g, o = {}) {
           ? "Walk"
           : "Idle"),
       run = pose === "Run",
-      step = gait(o, t),
+      step = gait(o, bodyTime(o, t)),
       j = o.joints || {};
     body.position.y = step.bob;
     animate(faceAt(o, t), seconds, voice);
