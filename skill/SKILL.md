@@ -128,6 +128,11 @@ registration.
 6. **An independent reviewer** (a fresh agent, strongest model, high effort) gets the versions under neutral names with the
    story and the rules, not your preference. Fix what is right in the criticism, check again, then show the best one.
 
+Effects in the scene itself: `shot.plastic` turns the world into glossy plastic from the ground up (`item.plastic` paces one
+actor), `plastic.blink` makes a signal blink, `shot.steam` is 3D steam a moving camera can pass; fields at the top of
+`dist/plastic.js`. Claims include `{shy: [a, b]}`: they never look at each other at the same moment. `shot.jump: true` marks a
+cut where the set or light changes on purpose.
+
 ## Building a new environment
 
 1. Reuse pieces; a preset is a list of them in `dist/env-presets.js` (a function is fine: `winterCity()`).
