@@ -178,7 +178,7 @@ export function check(p) {
           const low = Math.min(...f.feet.map((v) => v.y)),
             // on a curb the two feet may stand at two heights, so any ground under the body or a foot will do
             floor = [f.base, ...f.feet].map((v) => nav.heightAt(v.x, v.z, f.base.y + 0.1)).sort((a, b) => Math.abs(low - a) - Math.abs(low - b))[0];
-          if (Math.abs(low - floor) > 0.09) say(fails, j, "ground " + name, t, `${name}'s lower foot is ${Math.round((low - floor) * 100)} cm ${low > floor ? "above" : "under"} the ground`);
+          if (Math.abs(low - floor) > 0.09 && !(f.o.hops && low > floor && low - floor < 0.45)) say(fails, j, "ground " + name, t, `${name}'s lower foot is ${Math.round((low - floor) * 100)} cm ${low > floor ? "above" : "under"} the ground`);
           if (nav.blocked(f.base.x, f.base.z, f.base.y, 0.1)) say(fails, j, "wall " + name, t, `${name} walks through something solid`);
         }
         for (const other of names)

@@ -66,7 +66,7 @@ export function verifyIntent(p) {
   for (const s of p.shots) {
     const known = (x) => Array.isArray(x) ? x.length === 3 && x.every(Number.isFinite) : s.items.some((o) => o.name === x);
     for (const o of s.items) {
-      if (o.glide != null) ok(typeof o.glide === "boolean", "glide");
+      for (const k of ["glide", "hops"]) if (o[k] != null) ok(typeof o[k] === "boolean", k);
       if (o.lean != null) ok(Array.isArray(o.lean) && o.lean.length <= 60 && o.lean.every((k, i) => k.at >= 0 && k.at <= 1 && (!i || k.at > o.lean[i - 1].at) && [k.pitch ?? 0, k.side ?? 0].every((x) => Math.abs(x) <= 90)), "lean");
       if (o.hidden != null) ok(typeof o.hidden === "boolean", "hidden");
       if (o.gaze != null) {

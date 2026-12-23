@@ -34,6 +34,8 @@ const cases = {
   "someone stands in front of him": [(p) => { p.shots[0].items.push(actor("C", [0.3, 0, 3], [0.3, 0, 3], 0, {})); }, /hidden by C/],
   "his own body hides his hand": [(p) => { A(p).yaw = 180; delete A(p).gaze; A(p).joints = { leftArm: -80 }; p.shots[0].intent = [{ who: "A", shows: "left hand", from: 0.9 }]; p.shots[0].from = p.shots[0].to = [2.4, 1.35, 6]; }, /hidden by their own body/],
   "feet in the air": [(p) => { B(p).pos[1] = B(p).end[1] = 0.3; }, /above the ground/],
+  "a dancer may hop": [(p) => { B(p).pos[1] = B(p).end[1] = 0.3; B(p).hops = true; }, null],
+  "a hop is not a flight": [(p) => { B(p).pos[1] = B(p).end[1] = 0.6; B(p).hops = true; }, /above the ground/],
   "bodies overlap": [(p) => { p.shots[0].items.push(actor("C", [1.6, 0, 1.6], [1.6, 0, 3.1], 0, {})); }, /bodies overlap/],
   "he jumps across a cut": [(p) => { const s = structuredClone(p.shots[0]); s.name = "Close"; s.intent = [{ who: "A", looks: "B" }]; s.lens = s.endLens = 70; s.items[0].pos = s.items[0].end = [1, 0, -1.5]; p.shots.push(s); }, /jumps .* across the cut/],
   "they look at each other at once": [(p) => { B(p).yaw = 180; B(p).gaze = [{ at: 0, target: "A" }]; p.shots[0].intent = [{ shy: ["A", "B"] }]; }, /look at each other at the same moment/],
