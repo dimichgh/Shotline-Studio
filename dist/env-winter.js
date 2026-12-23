@@ -432,6 +432,18 @@ const carousel = {
 };
 
 // ------------------------------------------------------------------ ice rink
+// Clear safety panes that stand on top of the rink boards, in slim posts. width: along the boards; low/high: heights of the pane.
+const rinkScreen = {
+  size: [9, 2.6, 0.12],
+  options: { width: 9, low: 1.15, high: 2.5 },
+  build(k, o) {
+    const W = clamp(o.width, 1, 40), n = Math.max(1, Math.round(W / 1.8)), h = o.high - o.low, y = o.low + h / 2;
+    for (let i = 0; i <= n; i++) k.box("#59616e", -W / 2 + (i * W) / n, y, 0, 0.05, h, 0.06, satin);
+    for (let i = 0; i < n; i++) k.box("#6d8090", -W / 2 + ((i + 0.5) * W) / n, y, 0, W / n - 0.05, h, 0.014, { layer: "glass" });
+    k.box("#59616e", 0, o.high, 0, W + 0.05, 0.035, 0.05, satin);
+    k.solid(0, 0, W, 0.12, 0, o.high);
+  },
+};
 const iceRink = {
   size: [30, 6, 18],
   options: { width: 30, depth: 18 },
@@ -976,6 +988,7 @@ export const winter = {
   Garland: garland,
   Carousel: carousel,
   "Ice rink": iceRink,
+  "Rink screen": rinkScreen,
   "Fir tree": firTree,
   "Bare tree": bareTree,
   Snowbank: snowbank,
