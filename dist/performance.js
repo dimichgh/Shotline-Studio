@@ -93,8 +93,8 @@ export function heading(o, t) {
     n = Math.max(0, Math.min(o.turns.length - 2, Math.floor(f)));
   return o.yaw + o.turns[n] + (o.turns[n + 1] - o.turns[n]) * (f - n);
 }
-export const jointNames = ["leftArm", "rightArm", "leftElbow", "rightElbow", "leftSway", "rightSway", "leftLeg", "rightLeg", "leftKnee", "rightKnee", "leftWrist", "rightWrist"];
-const partOf = { Arm: "shoulder", Elbow: "elbow", Sway: "elbow", Wrist: "wrist", Leg: "hip", Knee: "knee" };
+export const jointNames = ["leftArm", "rightArm", "leftElbow", "rightElbow", "leftSway", "rightSway", "leftLeg", "rightLeg", "leftKnee", "rightKnee", "leftWrist", "rightWrist", "leftOut", "rightOut", "leftPoint", "rightPoint"];
+const partOf = { Arm: "shoulder", Elbow: "elbow", Sway: "elbow", Out: "shoulder", Point: "wrist", Wrist: "wrist", Leg: "hip", Knee: "knee" };
 // Joint angles at shot time t: `joints`, then `jointKeys` [{at, values}] on top. Like the face they run in shot time,
 // so an arm can go on moving after stopAt has stopped the walk.
 export function jointsAt(o, t) {

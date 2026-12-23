@@ -4,6 +4,7 @@
 // plastic with a bright bead at the edge. An actor with its own pace has item.plastic = {keys: [{at, level}]}, level as in
 // ice (0 soles, 1 over the head): it climbs the body, and from the shoulder it runs up the head and out along the arm at
 // once, so a raised hand is always the last of its arm to go. What it has reached never moves again (plasticHold). Glowing things near a blink point go on and off, `period` seconds each way.
+// plastic.bead (0..1): how white the leading edge is; 0 for a reference a video model will copy.
 // Coming back: shot.fault = {points: [[x, z]], keys: [{at, run, open}]} is a crack that runs `run` meters along the line over
 // whatever stands on it, then opens `open` meters to each side onto the real world; shot.thaw = {pos, keys: [{at, radius}]} is a
 // small real spot (lips); shot.flake = {keys: [{at, pos, size}]} is one snowflake. item.plastic.hold: the body time an actor
@@ -14,7 +15,7 @@ const N = 6;
 const U = {
   pR: { value: -1 }, pClimb: { value: 2 }, pN: { value: 0 }, pS: { value: Array.from({ length: N }, () => new T.Vector3()) },
   pF: { value: Array.from({ length: N }, () => new T.Vector2()) }, pFN: { value: 0 }, pRun: { value: 0 }, pOpen: { value: 0 }, pThaw: { value: new T.Vector4(0, 0, 0, 0) },
-  pOn: { value: 1 }, pB: { value: Array.from({ length: 4 }, () => new T.Vector4(0, 0, 0, 0)) },
+  pOn: { value: 1 }, pBead: { value: 1 }, pB: { value: Array.from({ length: 4 }, () => new T.Vector4(0, 0, 0, 0)) },
 };
 const track = (keys, t, name) => {
   const n = keys.findIndex((k) => k.at > t);
@@ -50,7 +51,7 @@ export function plasticAt(s, t, [x, y, z]) {
   if (!s.plastic) return -1;
   return plasticRadius(s, t) - Math.min(...s.plastic.sources.map((q) => Math.hypot(x - q[0], z - q[1]) + (q[2] || 0))) - (s.plastic.climb ?? 2) * Math.max(0, y);
 }
-const HEAD = `varying vec3 pAt;varying float pD;uniform float pR,pClimb,pLevel;uniform vec4 pBody,pThaw;uniform vec2 pF[${N}];uniform int pFN;uniform float pRun,pOpen;uniform int pN;uniform vec3 pS[${N}];
+const HEAD = `varying vec3 pAt;varying float pD;uniform float pR,pClimb,pLevel;uniform vec4 pBody,pThaw;uniform vec2 pF[${N}];uniform int pFN;uniform float pRun,pOpen,pBead;uniform int pN;uniform vec3 pS[${N}];
 float ph(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
 float pn3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(ph(i),ph(i+vec3(1,0,0)),f.x),mix(ph(i+vec3(0,1,0)),ph(i+vec3(1,1,0)),f.x),f.y),mix(mix(ph(i+vec3(0,0,1)),ph(i+vec3(1,0,1)),f.x),mix(ph(i+vec3(0,1,1)),ph(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -96,7 +97,7 @@ export function plasticShade(material, kind, level = { value: -99 }, body = { va
    float fr=pow(1.-clamp(dot(normal,V),0.,1.),3.);
    float box=smoothstep(.30,.42,R.y)*(1.-smoothstep(.62,.74,R.y))*smoothstep(-.2,.1,sin(atan(R.x,R.z)*3.));
    outgoingLight+=pQ*(vec3(.72,.84,1.)*(.10*box+.16*fr)+diffuseColor.rgb*.07);
-   float bead=1.-smoothstep(0.,(pLevel>-50.?.02:.16)*pFine,pE);outgoingLight=mix(outgoingLight,vec3(.93,.97,1.),bead*.75);outgoingLight=mix(outgoingLight,vec3(.80,.85,.92),pPale*.8)*(1.-.95*pLine); }
+   float bead=1.-smoothstep(0.,(pLevel>-50.?.02:.16)*pFine,pE);outgoingLight=mix(outgoingLight,vec3(.93,.97,1.),bead*.75*pBead);outgoingLight=mix(outgoingLight,vec3(.80,.85,.92),pPale*.8)*(1.-.95*pLine); }
  #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => "plastic-" + kind;
@@ -175,6 +176,7 @@ void main(){vec4 g=at[int(grate+.5)];float q=fract(time*(.20+.10*seed.y)+seed.x)
     }
     U.pR.value = plasticRadius(s, t);
     U.pClimb.value = p?.climb ?? 2;
+    U.pBead.value = p?.bead ?? 1;
     U.pN.value = p?.sources.length ?? 0;
     p?.sources.forEach((q, i) => U.pS.value[i].set(q[0], q[1], q[2] || 0));
     U.pB.value.forEach((v, i) => (p?.blink?.[i] ? v.set(...p.blink[i], 0.75) : v.set(0, 0, 0, 0)));
@@ -193,7 +195,7 @@ export function verifyPlastic(p) {
   for (const s of p.shots) {
     if (s.plastic != null) {
       const q = s.plastic;
-      ok(typeof q === "object" && Object.keys(q).every((k) => ["sources", "keys", "climb", "blink", "period"].includes(k)), "plastic");
+      ok(typeof q === "object" && Object.keys(q).every((k) => ["sources", "keys", "climb", "blink", "period", "bead"].includes(k)), "plastic");
       ok(Array.isArray(q.sources) && q.sources.length && q.sources.length <= N && q.sources.every((x) => (x.length === 2 || x.length === 3) && x.every((v) => num(v, -1000, 1000))), "plastic sources");
       keys(q.keys, "radius", -1, 1000);
       ok(q.climb == null || num(q.climb, 0, 20), "plastic climb");

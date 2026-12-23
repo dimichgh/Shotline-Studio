@@ -860,7 +860,84 @@ const icePlinth = {
   },
 };
 
+const ICE = { layer: "ice" }, CLEAR = { layer: "glass" };
+const iceTone = ["#bfe4f7", "#a4d3ef", "#d5effb"];
+// A walk-in dome of clear ice panels with pale joints. door: degrees around from +z where the arch is; open: its width in degrees.
+const iceDome = {
+  size: [6.6, 3.4, 6.6],
+  options: { radius: 3.2, door: 270, open: 28, sides: 18, rows: 6, wall: 1.2 },
+  build(k, o) {
+    const R = o.radius, n = o.sides, m = o.rows, step = 360 / n, rise = 90 / m, rad = Math.PI / 180;
+    const at = (el, az, r = R) => [r * Math.cos(el * rad) * Math.sin(az * rad), o.wall + r * Math.sin(el * rad), r * Math.cos(el * rad) * Math.cos(az * rad)];
+    const gap = (az) => Math.abs((((az - o.door) % 360) + 540) % 360 - 180);
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+      const az = i * step, e0 = j * rise, e1 = e0 + rise, el = (e0 + e1) / 2, top = 2.15;
+      if (gap(az) < o.open / 2 + step * 0.4 && at(e0, 0)[1] < top - 0.1) continue;
+      const w = 2 * R * Math.cos(el * rad) * Math.tan((step / 2) * rad), h = 2 * R * Math.tan((rise / 2) * rad);
+      k.box("#46697c", ...at(el, az), w, h, 0.07, { ry: az, rx: -el, ...CLEAR });
+      if (j < m - 1) k.rod("#d8f0fb", at(e0, az - step / 2), at(e1, az - step / 2), 0.013, { sides: 5, ...ICE });
+      if (j) k.rod("#d8f0fb", at(e0, az - step / 2), at(e0, az + step / 2), 0.013, { sides: 5, ...ICE });
+      if (j) continue;
+      const [bx, , bz] = at(0, az), [jx, , jz] = at(0, az - step / 2);
+      k.box("#46697c", bx, o.wall / 2, bz, w, o.wall, 0.07, { ry: az, ...CLEAR });
+      k.rod("#d8f0fb", [jx, 0, jz], [jx, o.wall, jz], 0.013, { sides: 5, ...ICE });
+      k.rod("#d8f0fb", at(0, az - step / 2), at(0, az + step / 2), 0.013, { sides: 5, ...ICE });
+      k.box("#eef5fb", bx, 0.05, bz, w + 0.06, 0.12, 0.2, { ry: az });
+    }
+    const a0 = o.door - o.open / 2 - step * 0.35, a1 = o.door + o.open / 2 + step * 0.35;
+    for (const a of [a0, a1]) for (let y = 0.15; y < 2.2; y += 0.3) { const e = (Math.asin(Math.max(0, y - o.wall) / R) * 180) / Math.PI, p = at(e, a); k.box(iceTone[1], p[0], y, p[2], 0.3, 0.28, 0.3, { ry: a, ...ICE }); }
+    k.light(0, 3.2, 0, "#ffe2bd", 18, 10);
+    k.light(0, 0.5, -1.2, "#8fd0ff", 7, 7);
+    for (let i = 0; i < 12; i++) k.ball("#ffe6c0", ...at(58, i * 30, R - 0.1), 0.026, 0.026, 0.026, { layer: "glow", sides: 6 });
+  },
+};
+// Carved ice, one kind per piece: Castle, Arch, Swan, Tree, Star, Bear.
+const iceCarving = {
+  size: [2, 2.6, 1.2],
+  options: { kind: "Swan", light: "#7cc6ff" },
+  build(k, o) {
+    const c = (i) => iceTone[i % 3];
+    k.box("#eef4fb", 0, 0.04, 0, 2.0, 0.1, 1.2);
+    k.box(iceTone[1], 0, 0.24, 0, 1.7, 0.34, 0.95, ICE);
+    const y = 0.41;
+    if (o.kind === "Castle") {
+      for (const [x, z, h, r] of [[-0.6, 0.2, 1.3, 0.22], [0.6, 0.2, 1.3, 0.22], [-0.3, -0.2, 1.9, 0.24], [0.32, -0.22, 2.2, 0.26]]) {
+        k.cyl(c(0), x, y + h / 2, z, r, h, { sides: 8, ...ICE });
+        k.cone(c(2), x, y + h + 0.28, z, r * 1.25, 0.56, { sides: 8, ...ICE });
+        for (let i = 0; i < 6; i++) k.box(c(1), x + Math.sin(i * 1.047) * r, y + h, z + Math.cos(i * 1.047) * r, 0.09, 0.14, 0.09, ICE);
+      }
+      k.box(c(1), 0, y + 0.42, 0.24, 1.1, 0.84, 0.16, ICE);
+      k.box("#ffdda6", 0, y + 0.24, 0.33, 0.26, 0.46, 0.02, { layer: "glow", gain: 0.8 });
+    } else if (o.kind === "Arch") {
+      for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI; k.box(c(i), -Math.cos(a) * 0.72, y + 0.75 + Math.sin(a) * 0.95, 0, 0.3, 0.27, 0.36, { rz: 90 - (a * 180) / Math.PI, ...ICE }); }
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.box(c(i), s * 0.72, y + 0.13 + i * 0.25, 0, 0.31, 0.25, 0.38, ICE);
+      k.ball(c(2), 0, y + 1.95, 0, 0.16, 0.16, 0.16, ICE);
+    } else if (o.kind === "Swan") {
+      k.ball(c(0), 0, y + 0.36, 0, 0.72, 0.36, 0.36, { sides: 18, ...ICE });
+      const neck = [[0.55, 0.45], [0.78, 0.75], [0.7, 1.1], [0.55, 1.38], [0.68, 1.6], [0.86, 1.56]];
+      for (let i = 1; i < neck.length; i++) k.rod(c(2), [neck[i - 1][0], y + neck[i - 1][1], 0], [neck[i][0], y + neck[i][1], 0], 0.1 - i * 0.008, { sides: 10, ...ICE }), k.ball(c(2), neck[i][0], y + neck[i][1], 0, 0.1 - i * 0.006, undefined, undefined, { sides: 10, ...ICE });
+      k.cone(c(1), 1.02, y + 1.52, 0, 0.05, 0.22, { rz: -100, ...ICE });
+      for (const s of [-1, 1]) for (let i = 0; i < 6; i++) k.ball(c(i), -0.15 - i * 0.11, y + 0.62 + i * 0.12, s * (0.26 + i * 0.015), 0.36 - i * 0.03, 0.09, 0.05, { rz: -35 - i * 6, sides: 10, ...ICE });
+    } else if (o.kind === "Tree") {
+      k.cyl(c(1), 0, y + 0.2, 0, 0.12, 0.4, ICE);
+      for (let i = 0; i < 6; i++) k.cone(c(i), 0, y + 0.62 + i * 0.32, 0, 0.72 - i * 0.11, 0.55, { sides: 9, ry: i * 17, ...ICE });
+      k.ball("#ffe9b8", 0, y + 2.56, 0, 0.09, 0.09, 0.09, { layer: "glow" });
+    } else if (o.kind === "Star") {
+      for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3, d = [Math.sin(a), Math.cos(a)], q = (r, t = 0) => [d[0] * r + d[1] * t, y + 1.05 + d[1] * r - d[0] * t, 0]; k.rod(c(0), q(0), q(0.95), 0.065, { sides: 6, ...ICE }); for (const r of [0.42, 0.68]) for (const s of [-1, 1]) k.rod(c(2), q(r), q(r + 0.2, s * 0.2), 0.042, { sides: 6, ...ICE }); }
+    } else {
+      k.ball(c(0), 0, y + 0.52, 0, 0.42, 0.52, 0.38, { sides: 16, ...ICE });
+      k.ball(c(2), 0, y + 1.2, 0.05, 0.28, 0.27, 0.27, { sides: 16, ...ICE });
+      k.ball(c(1), 0, y + 1.14, 0.3, 0.12, 0.09, 0.12, ICE);
+      for (const s of [-1, 1]) { k.ball(c(1), s * 0.2, y + 1.43, 0, 0.09, 0.09, 0.05, ICE); k.ball(c(2), s * 0.36, y + 0.72, 0.2, 0.12, 0.26, 0.14, { rz: s * 30, ...ICE }); k.ball(c(1), s * 0.26, y + 0.12, 0.34, 0.16, 0.13, 0.22, ICE); }
+    }
+    k.light(0, 0.55, 0.9, o.light, 5, 5);
+    k.solid(0, 0, 1.8, 1.0, 0, 2.4);
+  },
+};
+
 export const winter = {
+  "Ice dome": iceDome,
+  "Ice carving": iceCarving,
   "Ice plinth": icePlinth,
   "Boot prints": bootPrints,
   "Snow cap": snowCap,

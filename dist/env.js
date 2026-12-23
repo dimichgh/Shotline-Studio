@@ -93,7 +93,7 @@ function wedge() {
   g.setAttribute("position", new T.Float32BufferAttribute(q.flat(), 3));
   return g;
 }
-export const layers = ["matte", "satin", "glow", "glass"];
+export const layers = ["matte", "satin", "glow", "ice", "glass"];
 const color = new T.Color(), v = new T.Vector3(), nm = new T.Matrix3();
 
 export function builder() {
@@ -121,7 +121,7 @@ export function builder() {
   const world = (x, y, z) => new T.Vector3(x, y, z).applyMatrix4(root).toArray();
   const k = {
     // Centers are given; sizes are full widths for box/wedge, radius and full height for cyl/cone, radii for ball.
-    // o: {layer: matte|satin|glow|glass, rx, ry, rz (degrees), gain}
+    // o: {layer: matte|satin|glow|ice|glass, rx, ry, rz (degrees), gain}
     box: (c, x, y, z, w, h, d, o) => put("box", c, x, y, z, w, h, d, o),
     wedge: (c, x, y, z, w, h, d, o) => put("wedge", c, x, y, z, w, h, d, o),
     cyl: (c, x, y, z, r, h, o = {}) => put("cyl:" + (o.sides || 12), c, x, y, z, r, h, o.r2 ?? r, o),
@@ -203,6 +203,7 @@ export function buildWorld(scene, shade) {
     matte: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }),
     satin: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.15 }),
     glow: new T.MeshBasicMaterial({ vertexColors: true }),
+    ice: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.07, metalness: 0.05, transparent: true, opacity: 0.8, emissive: 0x24506b, emissiveIntensity: 0.55 }),
     glass: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide }),
   };
   shade?.(mats.matte);
@@ -238,7 +239,7 @@ export function buildWorld(scene, shade) {
       const m = new T.Mesh(geo, mats[name]);
       m.castShadow = name === "matte" || name === "satin";
       m.receiveShadow = m.castShadow;
-      if (name === "glass") m.userData.overlay = true;
+      if (name === "glass") (m.userData.overlay = true), (m.renderOrder = 5);
       g.add(m);
       return [m];
     });

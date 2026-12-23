@@ -393,6 +393,7 @@ export function actor(g, o = {}) {
     let wrist = node(b, 0, -0.31, 0),
       hand = L.gloves ? hex(L.gloves) : skin;
     ell(wrist, hand, 0, -0.009, 0, 0.047, 0.065, 0.031);
+    const curl = [];
     for (let digit = 0; digit < 4; digit++) {
       let finger = ell(
         wrist,
@@ -406,6 +407,7 @@ export function actor(g, o = {}) {
         12,
       );
       finger.rotation.z = (digit - 1.5) * 0.075;
+      if (digit !== (k > 0 ? 0 : 3)) curl.push([finger, finger.scale.y, finger.position.y]);
     }
     ell(
       wrist,
@@ -424,7 +426,7 @@ export function actor(g, o = {}) {
     ell(d, new T.Color(L.trousers).multiplyScalar(0.95).getHex(), 0, -0.187, 0, 0.089, 0.251, 0.093);
     let foot = node(d, 0, -0.408, 0);
     ell(foot, hex(L.shoes), 0, 0, 0.04, 0.089, 0.074, 0.159);
-    limbs.push({ a, b, wrist, leg: l, knee: d, foot, k });
+    limbs.push({ a, b, wrist, curl, leg: l, knee: d, foot, k });
   }
   g.rig = { body, limbs };
   g.soles = limbs.map((l) => l.foot);
@@ -466,7 +468,7 @@ export function actor(g, o = {}) {
               ? 1.84
               : pose === "Palms"
                 ? 0.2
-                : 0.13),
+                : 0.13) + offset("Out"),
       );
       if (pose === "Palms") a.rotation.x += -1.2;
       b.rotation.set(
@@ -475,6 +477,9 @@ export function actor(g, o = {}) {
         (pose === "Wave" && k < 0 ? -1.05 + 0.46 * sin(seconds * 7) : 0) + offset("Sway"),
       );
       limb.wrist.rotation.x = offset("Wrist");
+      // Point (0..1): the other fingers fold away and the index stays out
+      const point = Math.max(0, Math.min(1, j[side + "Point"] || 0));
+      for (const [f, len, y] of limb.curl) (f.scale.y = len * (1 - 0.62 * point)), (f.position.y = y + 0.026 * point), (f.position.z = 0.007 + 0.016 * point);
       plant(step, limb, offset("Leg"), offset("Knee"));
     }
   };
