@@ -862,11 +862,40 @@ const icePlinth = {
 
 const ICE = { layer: "ice" }, CLEAR = { layer: "glass" };
 const iceTone = ["#bfe4f7", "#a4d3ef", "#d5effb"];
+// The same dome laid in courses of thick, half-clear ice blocks with snowy joints: people behind it are soft shapes.
+function iceBlocks(k, o) {
+  const R = o.radius, n = o.sides, step = 360 / n, rad = Math.PI / 180, low = 3, rows = o.rows, rise = 90 / rows, T0 = 0.22, CLOUDY = { layer: "cloudy" };
+  const at = (el, az, r = R) => [r * Math.cos(el * rad) * Math.sin(az * rad), o.wall + r * Math.sin(el * rad), r * Math.cos(el * rad) * Math.cos(az * rad)];
+  const gap = (az) => Math.abs((((az - o.door) % 360) + 540) % 360 - 180), tone = ["#cfe6f0", "#bcdcea", "#dcedf4"];
+  const lay = (el, az, y, h, w, rx, i) => { const [x, , z] = at(el, az); k.box(tone[(i * 7) % 3], x, y, z, w - 0.02, h - 0.02, T0, { ry: az, rx, ...CLOUDY }); };
+  for (let j = 0; j < low; j++) for (let i = 0; i < n; i++) {
+    const az = (i + (j % 2) / 2) * step, h = o.wall / low, w = 2 * R * Math.tan((step / 2) * rad);
+    if (gap(az) < o.open / 2 + step * 0.3) continue;
+    lay(0, az, h * (j + 0.5), h, w, 0, i + j);
+    const [x, , z] = at(0, az);
+    k.box("#e9f3f9", x, h * (j + 1), z, w, 0.016, T0 * 0.9, { ry: az });
+    if (!j) k.box("#eef5fb", x, 0.04, z, w + 0.06, 0.1, T0 + 0.2, { ry: az });
+  }
+  for (let j = 0; j < rows; j++) { const m = Math.max(5, Math.round(n * Math.cos((j + 0.5) * rise * rad))), st = 360 / m; for (let i = 0; i < m; i++) {
+    const az = (i + ((j + 1) % 2) / 2) * st, el = (j + 0.5) * rise, w = 2 * R * Math.cos(el * rad) * Math.tan((st / 2) * rad), h = 2 * R * Math.tan((rise / 2) * rad), [x, y, z] = at(el, az);
+    if (gap(az) < o.open / 2 + st * 0.3 && at(j * rise, 0)[1] < 2.0) continue;
+    k.box(tone[(i * 5 + j) % 3], x, y, z, w - 0.02, h - 0.02, T0, { ry: az, rx: -el, ...CLOUDY });
+    const a = at((j + 1) * rise, az - st / 2), b = at((j + 1) * rise, az + st / 2);
+    if (j < rows - 1) k.rod("#e9f3f9", a, b, 0.016, { sides: 5 });
+  } }
+  // the doorway: a frame of solid blocks and a lintel
+  const a0 = o.door - o.open / 2 - 2, a1 = o.door + o.open / 2 + 2;
+  for (const a of [a0, a1]) for (let y = 0.17; y < 2.1; y += 0.34) { const p = at(0, a, R + 0.08); k.box(iceTone[1], p[0], y, p[2], 0.34, 0.32, 0.5, { ry: a, ...ICE }); }
+  const [lx, , lz] = at(0, o.door, R * Math.cos(o.open / 2 * rad) + 0.12); k.box(iceTone[2], lx, 2.28, lz, 2 * R * Math.sin((o.open / 2 + 4) * rad), 0.34, 0.5, { ry: o.door, ...ICE });
+  k.light(0, 3.2, 0, "#ffe2bd", 20, 10);
+  k.light(0, 0.6, -1.2, "#8fd0ff", 7, 7);
+}
 // A walk-in dome of clear ice panels with pale joints. door: degrees around from +z where the arch is; open: its width in degrees.
 const iceDome = {
   size: [6.6, 3.4, 6.6],
-  options: { radius: 3.2, door: 270, open: 28, sides: 18, rows: 6, wall: 1.2 },
+  options: { radius: 3.2, door: 270, open: 28, sides: 18, rows: 6, wall: 1.2, ice: "Clear" },
   build(k, o) {
+    if (o.ice === "Blocks") return iceBlocks(k, o);
     const R = o.radius, n = o.sides, m = o.rows, step = 360 / n, rise = 90 / m, rad = Math.PI / 180;
     const at = (el, az, r = R) => [r * Math.cos(el * rad) * Math.sin(az * rad), o.wall + r * Math.sin(el * rad), r * Math.cos(el * rad) * Math.cos(az * rad)];
     const gap = (az) => Math.abs((((az - o.door) % 360) + 540) % 360 - 180);

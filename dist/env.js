@@ -93,7 +93,7 @@ function wedge() {
   g.setAttribute("position", new T.Float32BufferAttribute(q.flat(), 3));
   return g;
 }
-export const layers = ["matte", "satin", "glow", "ice", "glass"];
+export const layers = ["matte", "satin", "glow", "ice", "glass", "cloudy"];
 const color = new T.Color(), v = new T.Vector3(), nm = new T.Matrix3();
 
 export function builder() {
@@ -121,7 +121,7 @@ export function builder() {
   const world = (x, y, z) => new T.Vector3(x, y, z).applyMatrix4(root).toArray();
   const k = {
     // Centers are given; sizes are full widths for box/wedge, radius and full height for cyl/cone, radii for ball.
-    // o: {layer: matte|satin|glow|ice|glass, rx, ry, rz (degrees), gain}
+    // o: {layer: matte|satin|glow|ice|glass|cloudy (thick ice: what is behind it shows soft), rx, ry, rz (degrees), gain}
     box: (c, x, y, z, w, h, d, o) => put("box", c, x, y, z, w, h, d, o),
     wedge: (c, x, y, z, w, h, d, o) => put("wedge", c, x, y, z, w, h, d, o),
     cyl: (c, x, y, z, r, h, o = {}) => put("cyl:" + (o.sides || 12), c, x, y, z, r, h, o.r2 ?? r, o),
@@ -205,6 +205,7 @@ export function buildWorld(scene, shade) {
     glow: new T.MeshBasicMaterial({ vertexColors: true }),
     ice: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.07, metalness: 0.05, transparent: true, opacity: 0.8, emissive: 0x24506b, emissiveIntensity: 0.55 }),
     glass: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide }),
+    cloudy: new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.55, transmission: 0.84, thickness: 0.15, ior: 1.25, emissive: 0x2b5c78, emissiveIntensity: 0.4 }),
   };
   shade?.(mats.matte);
   shade?.(mats.satin);
