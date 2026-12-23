@@ -6,6 +6,7 @@ import { actor } from "./actor.js";
 import { position, heading } from "./performance.js";
 import { iceShell } from "./ice.js";
 import { buildPlastic, plasticActor, plasticHold } from "./plastic.js";
+import { statueSkin, buildDrops } from "./statue.js";
 import { gazeAt } from "./intent.js";
 import { speechLevel } from "./sound.js";
 import * as T from "./three.js";
@@ -187,7 +188,8 @@ for (let i = 0; i < 800; i++)
 bake(land);
 const street = buildStreet(scene);
 const world = buildWorld(scene, contactShade),
-  plastic = buildPlastic(scene);
+  plastic = buildPlastic(scene),
+  drops = buildDrops(scene);
 scene.add(sun.target);
 // Walk heights and obstacles of a World shot (play mode, agents).
 export function navigation(s) {
@@ -258,7 +260,7 @@ let objs = [],
   signature = "";
 function rebuild(items, solid = false) {
   let key = JSON.stringify(
-    items.map((o) => [o.type, o.action, o.action ? o.scale : null, lookSignature(o), !!o.ice, solid]),
+    items.map((o) => [o.type, o.action, o.action ? o.scale : null, lookSignature(o), !!o.ice, !!o.statue, solid]),
   );
   if (key === signature) return;
   signature = key;
@@ -279,7 +281,8 @@ function rebuild(items, solid = false) {
       actor(g, o);
       if (o.action) stage(g, o, { group, box, ball });
       if (o.ice) g.ice = iceShell(g);
-      if (solid) g.plastic = plasticActor(g);
+      if (o.statue) g.statue = statueSkin(g);
+      else if (solid) g.plastic = plasticActor(g);
     } else if (o.type === "Rock")
       rock(g, 0x693936, 0, 0.32, 0, 0.95, 0.66, 0.75);
     else if (o.type === "Crate") {
@@ -363,17 +366,19 @@ function setup(s, t, p, w, h, plan = false) {
         desert ? 0.027 : city ? 0.018 : built ? w0.fog : 0.006,
       );
   world.blink(plastic(s, t, h));
+  drops(s, t);
   contactCount.value = 0;
   objs.forEach((g, i) => {
     let o = s.items[i];
     g.position.fromArray(position(o, t));
     g.rotation.y = (heading(o, t) * Math.PI) / 180;
     g.visible = !o.hidden;
-    const alive = plasticHold(o, t, "face");
+    const alive = o.statue ? 0 : plasticHold(o, t, "face");
     g.perform?.(o, t, alive * s.duration, speechLevel(s, i, alive * s.duration), gazeAt(s, i, plasticHold(o, t, "neck")));
     g.scale.setScalar(o.scale);
     g.ice?.(o, t, s.light === "Moonlight");
     g.plastic?.(o, t);
+    g.statue?.(o, t);
     if (g.limbs) {
       const step = gait(o, t);
       g.position.y += step.bob * o.scale;

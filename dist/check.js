@@ -88,7 +88,8 @@ export function check(p) {
           ray.set(cam.position, d.normalize());
           ray.far = far;
           for (const [other, f] of Object.entries(fig)) {
-            if ((other === name && !hand) || f.o.hidden) continue; // his own head can hide his own hand
+            if ((other === name && !hand) || f.o.hidden || f.o.statue?.split) continue; // the ray does not know about the gap in a split statue
+            // his own head can hide his own hand
             const c = f.base.clone();
             c.y += 0.9 * f.o.scale;
             if (ray.ray.distanceToPoint(c) > 1.2) continue;

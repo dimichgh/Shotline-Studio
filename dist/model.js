@@ -1,6 +1,7 @@
 import { validateCine } from "./cine.js";
 import { verifyIntent } from "./intent.js";
 import { verifyPlastic } from "./plastic.js";
+import { verifyStatue } from "./statue.js";
 import { verifyExtras } from "./performance.js";
 import { sets, lights, verifyWorld } from "./world.js";
 export const clone = structuredClone;
@@ -230,6 +231,7 @@ export function validate(p) {
   verifyExtras(p);
   verifyIntent(p);
   verifyPlastic(p);
+  verifyStatue(p);
   verifyWorld(p);
   for (let s of p.shots) {
     validateCine(s);

@@ -839,7 +839,29 @@ const snowCap = {
   },
 };
 
+// A cut block of clear ice for a statue to stand on. crack: 0 whole, 1 a crack from the top that forks halfway down its front (+z).
+const icePlinth = {
+  size: [0.7, 0.3, 0.6],
+  options: { width: 0.66, height: 0.3, depth: 0.56, crack: 0 },
+  build(k, o) {
+    const { width: w, height: h, depth: d } = o, f = d / 2 + 0.001;
+    k.box("#5f9dc6", 0, h / 2, 0, w, h, d, { layer: "satin" });
+    k.box("#a8d3ec", 0, h - 0.004, 0, w + 0.012, 0.012, d + 0.012, { layer: "satin" });
+    k.box("#eef4fb", 0, 0.012, 0, w + 0.14, 0.03, d + 0.14);
+    const r = k.random(5);
+    for (let i = 0; i < 26; i++) k.ball("#e4f4fc", (r() - 0.5) * w * 0.94, 0.03 + r() * (h - 0.05), f - 0.001, 0.0016 + r() * 0.002, 0.0016 + r() * 0.003, 0.0008, { layer: "satin", sides: 6 });
+    if (o.crack) {
+      const line = (pts) => pts.slice(1).forEach((q, i) => (k.rod("#f4fbff", [...pts[i], f], [...q, f], 0.0022, { sides: 5 }), k.rod("#3f6a82", [...pts[i], f + 0.0016], [...q, f + 0.0016], 0.0008, { sides: 4 })));
+      line([[0.004, h], [-0.003, h * 0.9], [0.005, h * 0.8], [0, h * 0.68], [0.002, h * 0.6]]);
+      line([[0.002, h * 0.6], [-0.02, h * 0.5], [-0.034, h * 0.42], [-0.062, h * 0.3], [-0.078, h * 0.16], [-0.1, 0.03]]);
+      line([[0.002, h * 0.6], [0.018, h * 0.52], [0.04, h * 0.4], [0.056, h * 0.31], [0.084, h * 0.18], [0.098, 0.03]]);
+    }
+    k.solid(0, 0, w, d, 0, 2);
+  },
+};
+
 export const winter = {
+  "Ice plinth": icePlinth,
   "Boot prints": bootPrints,
   "Snow cap": snowCap,
   "Christmas tree": christmasTree,
