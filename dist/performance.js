@@ -1,3 +1,4 @@
+import { plasticHold } from "./plastic.js";
 import { checkAction, actionPosition, contacts, water } from "./actions.js";
 export const moods = {
   Neutral: {},
@@ -73,7 +74,7 @@ export const presets = [
 ];
 // stopAt (0..1 of the shot): the body stops dead there, mid-step if need be; the face keeps playing its keys.
 // startAt: the body's time never runs before this; startAt = stopAt holds one instant of a move for a whole shot.
-export const bodyTime = (o, t) => Math.max(o.startAt ?? 0, Math.min(t, o.stopAt ?? 1));
+export const bodyTime = (o, t) => Math.max(o.startAt ?? 0, Math.min(plasticHold(o, t, "feet"), o.stopAt ?? 1));
 export function position(o, t) {
   t = bodyTime(o, t);
   if (o.action) return actionPosition(o, t);
@@ -92,10 +93,18 @@ export function heading(o, t) {
     n = Math.max(0, Math.min(o.turns.length - 2, Math.floor(f)));
   return o.yaw + o.turns[n] + (o.turns[n + 1] - o.turns[n]) * (f - n);
 }
-export const jointNames = ["leftArm", "rightArm", "leftElbow", "rightElbow", "leftSway", "rightSway", "leftLeg", "rightLeg", "leftKnee", "rightKnee"];
+export const jointNames = ["leftArm", "rightArm", "leftElbow", "rightElbow", "leftSway", "rightSway", "leftLeg", "rightLeg", "leftKnee", "rightKnee", "leftWrist", "rightWrist"];
+const partOf = { Arm: "shoulder", Elbow: "elbow", Sway: "elbow", Wrist: "wrist", Leg: "hip", Knee: "knee" };
 // Joint angles at shot time t: `joints`, then `jointKeys` [{at, values}] on top. Like the face they run in shot time,
 // so an arm can go on moving after stopAt has stopped the walk.
 export function jointsAt(o, t) {
+  if (!o.plastic) return jointsFree(o, t);
+  const out = {}, all = {};
+  for (const [name, part] of Object.entries(partOf)) all[name] = jointsFree(o, plasticHold(o, t, part));
+  for (const k of jointNames) { const v = all[k.replace(/^(left|right)/, "")][k]; if (v != null) out[k] = v; }
+  return out;
+}
+function jointsFree(o, t) {
   const base = o.joints || {},
     keys = o.jointKeys;
   if (!keys?.length) return base;
@@ -113,6 +122,7 @@ export function jointsAt(o, t) {
   return out;
 }
 export function faceAt(o, t) {
+  t = plasticHold(o, t, "face");
   const get = (k) => ({ ...moods[k.mood || "Neutral"], ...k.values });
   let keys = [{ at: 0, mood: o.mood, values: o.face }, ...(o.keys || [])].sort(
       (a, b) => a.at - b.at,

@@ -5,7 +5,7 @@ import { grade, fragment } from "./optical.js";
 import { actor } from "./actor.js";
 import { position, heading } from "./performance.js";
 import { iceShell } from "./ice.js";
-import { buildPlastic, plasticActor } from "./plastic.js";
+import { buildPlastic, plasticActor, plasticHold } from "./plastic.js";
 import { gazeAt } from "./intent.js";
 import { speechLevel } from "./sound.js";
 import * as T from "./three.js";
@@ -369,7 +369,8 @@ function setup(s, t, p, w, h, plan = false) {
     g.position.fromArray(position(o, t));
     g.rotation.y = (heading(o, t) * Math.PI) / 180;
     g.visible = !o.hidden;
-    g.perform?.(o, t, t * s.duration, speechLevel(s, i, t * s.duration), gazeAt(s, i, t));
+    const alive = plasticHold(o, t, "face");
+    g.perform?.(o, t, alive * s.duration, speechLevel(s, i, alive * s.duration), gazeAt(s, i, plasticHold(o, t, "neck")));
     g.scale.setScalar(o.scale);
     g.ice?.(o, t, s.light === "Moonlight");
     g.plastic?.(o, t);

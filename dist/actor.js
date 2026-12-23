@@ -474,6 +474,7 @@ export function actor(g, o = {}) {
         0,
         (pose === "Wave" && k < 0 ? -1.05 + 0.46 * sin(seconds * 7) : 0) + offset("Sway"),
       );
+      limb.wrist.rotation.x = offset("Wrist");
       plant(step, limb, offset("Leg"), offset("Knee"));
     }
   };

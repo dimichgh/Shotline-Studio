@@ -4,6 +4,8 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { plasticHold } from "./dist/plastic.js";
+import { jointsAt, position } from "./dist/performance.js";
 const dir = mkdtempSync(join(tmpdir(), "shotline-check-"));
 const actor = (name, pos, end, yaw, more) => ({ type: "Actor", name, pos, end, path: [], yaw, scale: 1, ...more });
 const shot = (name, more) => ({ name, scene: "Test", duration: 2, prompt: "", set: "World", world: { preset: "Empty lot" }, light: "Daylight", ease: "Smooth", from: [0.6, 1.5, 6], to: [0.6, 1.5, 6], aim: [0.6, 1, 0], endAim: [0.6, 1, 0], lens: 35, endLens: 35, focus: 6, endFocus: 6, stop: 5.6, roll: 0, vig: 0, dist: 0, marks: [], ...more });
@@ -37,6 +39,17 @@ const cases = {
   "a glance into the lens in a wide shot": [(p) => { A(p).gaze = [{ at: 0, target: [0.6, 1.5, 6] }]; p.shots[0].intent = [{ who: "A", shows: "face" }]; }, /A looks into the lens/],
   "no intent": [(p) => { delete p.shots[0].intent; }, /no intent written/],
 };
+// Plastic runs from the body out to the hands, and what it has reached never moves again.
+{
+  const o = { ...actor("P", [0, 0, 0], [0, 0, 1], 0, { pose: "Walk" }), plastic: { keys: [{ at: 0, level: 0 }, { at: 1, level: 1.06 }] }, jointKeys: [{ at: 0, values: { leftArm: 0, leftElbow: 0, leftWrist: 0 } }, { at: 1, values: { leftArm: -90, leftElbow: -90, leftWrist: 40 } }] },
+    held = ["feet", "knee", "hip", "shoulder", "elbow", "wrist"].map((x) => plasticHold(o, 1, x));
+  assert(held.every((x, i) => x < 1 && (!i || x > held[i - 1])), "plastic order " + held);
+  ["leftArm", "leftElbow", "leftWrist"].forEach((n, i) => {
+    assert.equal(jointsAt(o, held[i + 3] + 0.02)[n], jointsAt(o, 1)[n], n + " moves in plastic");
+    assert.notEqual(jointsAt(o, held[i + 3] - 0.05)[n], jointsAt(o, 1)[n], n + " stops too early");
+  });
+  assert.deepEqual(position(o, 0.5), position(o, 1), "feet walk in plastic");
+}
 try {
   const files = Object.entries(cases).map(([name, [breakIt]], i) => { const p = good(); breakIt(p); const f = join(dir, i + ".json"); writeFileSync(f, JSON.stringify(p)); return f; });
   const out = spawnSync(process.execPath, ["cli.js", "check", files.join(",")], { encoding: "utf8" }),
