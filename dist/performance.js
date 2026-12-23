@@ -93,6 +93,19 @@ export function heading(o, t) {
     n = Math.max(0, Math.min(o.turns.length - 2, Math.floor(f)));
   return o.yaw + o.turns[n] + (o.turns[n + 1] - o.turns[n]) * (f - n);
 }
+// The whole body tipped about the soles, for losing one's balance: lean [{at, pitch, side}], degrees, in shot time.
+// pitch + is forward, side + toward the actor's own right.
+export function leanAt(o, t) {
+  const k = o.lean;
+  if (!k?.length) return { pitch: 0, side: 0 };
+  const n = k.findIndex((q) => q.at > t),
+    b = k[n < 0 ? k.length - 1 : n],
+    a = k[n < 0 ? k.length - 1 : Math.max(0, n - 1)],
+    f = b.at > a.at ? Math.max(0, Math.min(1, (t - a.at) / (b.at - a.at))) : 0,
+    u = f * f * (3 - 2 * f),
+    mix = (c) => (a[c] || 0) + ((b[c] || 0) - (a[c] || 0)) * u;
+  return { pitch: mix("pitch"), side: mix("side") };
+}
 export const jointNames = ["leftArm", "rightArm", "leftElbow", "rightElbow", "leftSway", "rightSway", "leftLeg", "rightLeg", "leftKnee", "rightKnee", "leftWrist", "rightWrist", "leftOut", "rightOut", "leftPoint", "rightPoint"];
 const partOf = { Arm: "shoulder", Elbow: "elbow", Sway: "elbow", Out: "shoulder", Point: "wrist", Wrist: "wrist", Leg: "hip", Knee: "knee" };
 // Joint angles at shot time t: `joints`, then `jointKeys` [{at, values}] on top. Like the face they run in shot time,

@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { plasticHold } from "./dist/plastic.js";
-import { jointsAt, position } from "./dist/performance.js";
+import { gait } from "./dist/gait.js";
+import { jointsAt, leanAt, position } from "./dist/performance.js";
 const dir = mkdtempSync(join(tmpdir(), "shotline-check-"));
 const actor = (name, pos, end, yaw, more) => ({ type: "Actor", name, pos, end, path: [], yaw, scale: 1, ...more });
 const shot = (name, more) => ({ name, scene: "Test", duration: 2, prompt: "", set: "World", world: { preset: "Empty lot" }, light: "Daylight", ease: "Smooth", from: [0.6, 1.5, 6], to: [0.6, 1.5, 6], aim: [0.6, 1, 0], endAim: [0.6, 1, 0], lens: 35, endLens: 35, focus: 6, endFocus: 6, stop: 5.6, roll: 0, vig: 0, dist: 0, marks: [], ...more });
@@ -49,6 +50,13 @@ const cases = {
     assert.notEqual(jointsAt(o, held[i + 3] - 0.05)[n], jointsAt(o, 1)[n], n + " stops too early");
   });
   assert.deepEqual(position(o, 0.5), position(o, 1), "feet walk in plastic");
+}
+// Losing one's balance: the lean eases between its keys and holds the last; a glide takes no steps.
+{
+  const o = { ...actor("S", [0, 0, 0], [0, 0, 3], 0, {}), glide: true, lean: [{ at: 0.2, pitch: 0 }, { at: 0.6, pitch: -20, side: 4 }] };
+  assert.deepEqual([leanAt(o, 0).pitch, Math.round(leanAt(o, 0.4).pitch), leanAt(o, 1).pitch, leanAt(o, 1).side], [0, -10, -20, 4]);
+  const feet = (t) => gait(o, t).feet.map((f) => f.target ? f.target.toArray() : JSON.stringify(f));
+  assert.deepEqual(feet(0.1), feet(0.7), "a glide steps");
 }
 try {
   const files = Object.entries(cases).map(([name, [breakIt]], i) => { const p = good(); breakIt(p); const f = join(dir, i + ".json"); writeFileSync(f, JSON.stringify(p)); return f; });

@@ -3,7 +3,7 @@ import { gait, plant } from "./gait.js";
 import { updateCamera, opticsFor } from "./cine.js";
 import { grade, fragment } from "./optical.js";
 import { actor } from "./actor.js";
-import { position, heading } from "./performance.js";
+import { position, heading, leanAt } from "./performance.js";
 import { iceShell } from "./ice.js";
 import { buildPlastic, plasticActor, plasticHold } from "./plastic.js";
 import { statueSkin, buildDrops } from "./statue.js";
@@ -371,7 +371,8 @@ function setup(s, t, p, w, h, plan = false) {
   objs.forEach((g, i) => {
     let o = s.items[i];
     g.position.fromArray(position(o, t));
-    g.rotation.y = (heading(o, t) * Math.PI) / 180;
+    const lean = leanAt(o, t);
+    g.rotation.set((lean.pitch * Math.PI) / 180, (heading(o, t) * Math.PI) / 180, (lean.side * Math.PI) / 180, "YXZ");
     g.visible = !o.hidden;
     const alive = o.statue ? 0 : plasticHold(o, t, "face");
     g.perform?.(o, t, alive * s.duration, speechLevel(s, i, alive * s.duration), gazeAt(s, i, plasticHold(o, t, "neck")));

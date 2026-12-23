@@ -59,6 +59,11 @@ export function stridePlan(o) {
   };
 }
 export function gait(o, t) {
+  // glide: carried over the ground without steps, as on skates; the legs move by jointKeys alone
+  if (o.glide) {
+    const at = position(o, t);
+    o = { ...o, pos: at, end: at, path: [], yaw: heading(o, t), endYaw: undefined, turns: undefined, startAt: undefined, stopAt: undefined };
+  }
   const p = stridePlan(o),
     explorer = o.type === "Explorer",
     hip = explorer ? 0.92 : 0.921,

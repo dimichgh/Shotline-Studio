@@ -54,6 +54,8 @@ registration.
   (`sl cameras` for a still of it); click one to make it the shot's camera.
 - `stopAt` (0..1): an actor's body stops dead mid-move while the face plays on; `startAt` = `stopAt` holds that instant in a
   later cut. `jointKeys: [{at, values}]` moves arms over time (a raised hand, a wave), also after `stopAt`. `ice: {from, to, start, end}`: a clear coat of ice climbs the body (0 soles, 1 over the head).
+- `lean: [{at, pitch, side}]` tips the whole body about its soles (degrees; pitch + forward, side + to the actor's right): a slip, a
+  stumble, a skater's sway. `glide: true` carries an actor along the path without steps, as on skates (swing the legs with jointKeys).
 - Sets: Canyon, Studio, Plate, World, **Street** (a city street along X: road `street.road=[zNear,zFar]` default [-6, 2],
   snowy pavements `pavement` 4 m wide and `curb` 0.15 m high beyond each curb, facades with lit windows, street
   lamps that glow under Sunset and Moonlight). Lights: Sunset, Daylight, Moonlight. Night city: Street +

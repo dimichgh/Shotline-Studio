@@ -1,7 +1,7 @@
 import { motion, torso, contacts } from "./actions.js";
 import { gait } from "./gait.js";
 import { Vector3 as V, PerspectiveCamera, Euler } from "./three.js";
-import { position, heading, faceAt } from "./performance.js";
+import { position, heading, faceAt, leanAt } from "./performance.js";
 import { bodies, glass, moves, stocks, framing } from "./catalog.js";
 export { bodies, glass, moves, stocks, framing };
 const { sin, cos, PI, min, max, abs } = Math,
@@ -221,8 +221,9 @@ function eye(o, t, duration = 0) {
       const { rotation, shift } = torso(motion(o, t));
       pt.applyQuaternion(rotation).add(shift);
     }
+    const lean = leanAt(o, t);
     return pt
-      .applyAxisAngle(up, yaw)
+      .applyEuler(new Euler(lean.pitch * rad, yaw, lean.side * rad, "YXZ"))
       .multiplyScalar(o.scale)
       .add(v(position(o, t)));
   }
