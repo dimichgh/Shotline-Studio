@@ -286,9 +286,15 @@ function rebuild(items, solid = false) {
     } else if (o.type === "Rock")
       rock(g, 0x693936, 0, 0.32, 0, 0.95, 0.66, 0.75);
     else if (o.type === "Crate") {
-      box(g, 0x585562, 0, 0.5, 0, 1, 1, 1);
-      for (let k of [-1, 1])
-        box(g, 0xc79046, k * 0.34, 0.5, 0, 0.08, 1.03, 1.03);
+      // color and band ("#rrggbb") make it a wrapped present: one ribbon each way
+      const hex = (c, d) => (/^#[0-9a-f]{6}$/i.test(c || "") ? parseInt(c.slice(1), 16) : d);
+      box(g, hex(o.color, 0x585562), 0, 0.5, 0, 1, 1, 1);
+      if (o.color) {
+        box(g, hex(o.band, 0xf1e6cf), 0, 0.5, 0, 0.14, 1.03, 1.03);
+        box(g, hex(o.band, 0xf1e6cf), 0, 0.5, 0, 1.03, 1.03, 0.14);
+      } else
+        for (let k of [-1, 1])
+          box(g, 0xc79046, k * 0.34, 0.5, 0, 0.08, 1.03, 1.03);
     } else box(g, 0x92929a, 0, 1.5, 0, 5, 3, 0.2);
     return g;
   });
