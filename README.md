@@ -160,3 +160,7 @@ The actors and effects are stylized previs assets. Optics are approximations. La
 Actor and Explorer steps follow horizontal distance, scale and yaw on the timed path. Preserve the authored facing for lateral or backward moves. Use Run for longer strides and higher foot lift. An actor can wave while walking. A stationary character stays planted. Linked procedural Footsteps clips follow foot contacts inside the clip window. Set interval explicitly for a fixed rhythm. Imported recordings keep their original timing.
 
 Foot placement assumes a flat stage at the authored root elevation. Vertical motion moves the whole rig. The solver does not infer stairs or obstacles from a plate. Manual leg and knee rotations are applied after the automatic solve and can move a foot away from its contact. Use zero leg offsets for locked contacts. Run node gait-test.js to check planted sole drift.
+
+## License
+
+MIT, see `LICENSE`. Bundled libraries keep their own licenses: three.js, lucide and mp4-muxer (`dist/*-LICENSE.txt`).
