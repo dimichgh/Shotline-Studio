@@ -144,7 +144,7 @@ tool(
   "Add a character or prop. Actors face +Z. Positions in meters, Y up.",
   {
     ...shot,
-    type: choice(["Actor", "Explorer", "Rock", "Wall", "Crate", "Lander"]),
+    type: choice(["Actor", "Explorer", "Rock", "Wall", "Crate", "Lander", "Prop"]),
     pos: vec,
     yaw: num,
     scale: num,

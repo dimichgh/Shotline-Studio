@@ -200,7 +200,7 @@ export function validate(p) {
     );
     for (let o of s.items) {
       check(
-        ["Explorer", "Actor", "Lander", "Rock", "Wall", "Crate"].includes(
+        ["Explorer", "Actor", "Lander", "Rock", "Wall", "Crate", "Prop"].includes(
           o.type,
         ) && Array.isArray(o.path),
         "object",

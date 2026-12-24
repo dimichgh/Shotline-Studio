@@ -32,10 +32,19 @@ export function placed(world) {
 }
 export const baseOf = (world) => world?.base ?? (world?.preset ? presets[world.preset].base : null) ?? 0;
 
+const ok = (v, m) => {
+  if (!v) throw Error("Invalid " + m);
+};
+function verifyOptions(kind, options) {
+  const d = pieces[kind].options || {};
+  for (const [k, v] of Object.entries(options || {})) {
+    ok(Object.hasOwn(d, k), kind + " option " + k);
+    ok(d[k] === null || typeof v === typeof d[k], kind + " option " + k);
+    if (typeof v === "number") ok(Number.isFinite(v) && Math.abs(v) <= 1000, kind + " option " + k);
+  }
+}
 export function verifyEnv(s) {
-  const ok = (v, m) => {
-    if (!v) throw Error("Invalid " + m);
-  };
+  for (const o of s.items || []) if (o.type === "Prop") ok(Object.hasOwn(pieces, o.kind ?? "Snow globe"), "prop kind " + o.kind), verifyOptions(o.kind ?? "Snow globe", o.options);
   const w = s.world;
   if (w == null) return;
   ok(typeof w === "object" && !Array.isArray(w), "world");
@@ -50,12 +59,7 @@ export function verifyEnv(s) {
     if (o.pos != null) ok(Array.isArray(o.pos) && o.pos.length === 3 && o.pos.every((x) => Number.isFinite(x) && Math.abs(x) <= 1000), "piece pos");
     if (o.yaw != null) ok(Number.isFinite(o.yaw), "piece yaw");
     if (o.scale != null) ok(Number.isFinite(o.scale) && o.scale >= 0.01 && o.scale <= 50, "piece scale");
-    const d = pieces[o.kind].options || {};
-    for (const [k, v] of Object.entries(o.options || {})) {
-      ok(Object.hasOwn(d, k), o.kind + " option " + k);
-      ok(d[k] === null || typeof v === typeof d[k], o.kind + " option " + k);
-      if (typeof v === "number") ok(Number.isFinite(v) && Math.abs(v) <= 1000, o.kind + " option " + k);
-    }
+    verifyOptions(o.kind, o.options);
   }
 }
 
@@ -168,6 +172,23 @@ export function assemble(world) {
     pieces[o.kind].build(b.k, o.options);
   }
   return b;
+}
+// One piece as a movable item (type "Prop"): a globe a hand turns, a toy, a cup. Its lamps do not light the scene.
+export function propMeshes(g, kind = "Snow globe", options = {}) {
+  const b = builder();
+  b.begin({ pos: [0, 0, 0], yaw: 0, scale: 1 });
+  pieces[kind].build(b.k, { ...pieces[kind].options, ...options });
+  const make = { matte: { roughness: 0.92 }, satin: { roughness: 0.28, metalness: 0.15 }, ice: { roughness: 0.07, transparent: true, opacity: 0.8 }, glass: { roughness: 0.08, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide }, cloudy: { roughness: 0.55, transparent: true, opacity: 0.6 } };
+  for (const name of layers) {
+    const q = b.out[name];
+    if (!q.p.length) continue;
+    const geo = new T.BufferGeometry();
+    for (const [key, v] of [["position", q.p], ["normal", q.n], ["color", q.c]]) geo.setAttribute(key, new T.Float32BufferAttribute(v, 3));
+    const m = new T.Mesh(geo, name === "glow" ? new T.MeshBasicMaterial({ vertexColors: true }) : new T.MeshStandardMaterial({ vertexColors: true, ...make[name] }));
+    m.castShadow = m.receiveShadow = name === "matte" || name === "satin";
+    if (name === "glass") (m.userData.overlay = true), (m.renderOrder = 5);
+    g.add(m);
+  }
 }
 export function navigator(b, base = 0) {
   const p = new T.Vector3();

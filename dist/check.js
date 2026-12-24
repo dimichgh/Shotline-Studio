@@ -123,6 +123,7 @@ export function check(p) {
           keep(-d, d < c.min, `${c.apart.join(" and ")} are ${r2(d)} m apart (at least ${c.min})`);
           continue;
         }
+        if (c.close) continue;
         if (c.shy) {
           const [a, b] = c.shy.map((x) => fig[x]);
           if (!a || !b) continue;
@@ -179,12 +180,12 @@ export function check(p) {
             // on a curb the two feet may stand at two heights, so any ground under the body or a foot will do
             floor = [f.base, ...f.feet].map((v) => nav.heightAt(v.x, v.z, f.base.y + 0.1)).sort((a, b) => Math.abs(low - a) - Math.abs(low - b))[0];
           if (Math.abs(low - floor) > 0.09 && !(f.o.hops && low > floor && low - floor < 0.45)) say(fails, j, "ground " + name, t, `${name}'s lower foot is ${Math.round((low - floor) * 100)} cm ${low > floor ? "above" : "under"} the ground`);
-          if (nav.blocked(f.base.x, f.base.z, f.base.y, 0.1)) say(fails, j, "wall " + name, t, `${name} walks through something solid`);
+          if (!f.o.seated && nav.blocked(f.base.x, f.base.z, f.base.y, 0.1)) say(fails, j, "wall " + name, t, `${name} walks through something solid`);
         }
         for (const other of names)
           if (other > name) {
             const d = Math.hypot(f.base.x - fig[other].base.x, f.base.z - fig[other].base.z);
-            if (d < 0.42) say(fails, j, "touch " + name + other, t, `${name} and ${other} are ${r2(d)} m apart: bodies overlap`);
+            if (d < 0.42 && !(s.intent || []).some((c) => c.close?.includes(name) && c.close.includes(other))) say(fails, j, "touch " + name + other, t, `${name} and ${other} are ${r2(d)} m apart: bodies overlap`);
           }
         if (cam.position.distanceTo(f.eyes) < 0.35) say(notes, j, "near " + name, t, `the camera is ${r2(cam.position.distanceTo(f.eyes))} m from ${name}'s face`);
       }

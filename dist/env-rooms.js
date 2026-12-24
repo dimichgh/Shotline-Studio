@@ -2,6 +2,7 @@
 // Furniture origin: center of the footprint on the floor; front faces +z.
 const WOOD = "#6b4731", WOOD2 = "#80583a", DARK = "#3f2a1f", CREAM = "#e3d8c4", BRASS = "#a8854a",
   WARM = "#ffc27a", GREEN = "#23452f", SNOW = "#dbe3f0", IRON = "#24282e";
+const FRAME2 = "#e3ded2";
 const BOOKS = ["#7b2f2f", "#2f4a6b", "#3d5e45", "#b08a47", "#5b3b5e", "#c9bda2", "#31363f", "#8a4a2c"];
 
 // A candle with its flame.
@@ -245,12 +246,14 @@ const Armchair = {
 // ------------------------------------------------------------------ small furniture
 const CoffeeTable = {
   size: [1.15, 0.5, 0.65],
-  options: {},
-  build(k) {
+  options: { bare: false },
+  build(k, o) {
+    k.solid(0, 0, 1.15, 0.65, 0, 0.45);
     legs(k, DARK, 1.05, 0.55, 0.39, 0.055);
     k.box(WOOD2, 0, 0.41, 0, 1.15, 0.045, 0.65);
     k.box(WOOD, 0, 0.36, 0, 1.02, 0.05, 0.52);
     k.box(WOOD, 0, 0.15, 0, 1.0, 0.025, 0.5);
+    if (o.bare) return;
     for (let i = 0; i < 3; i++) k.box(BOOKS[i + 1], -0.3 + i * 0.012, 0.448 + i * 0.03, -0.08, 0.24 - i * 0.02, 0.028, 0.18, { ry: i * 9 });
     k.cyl("#b5483f", 0.27, 0.48, 0.12, 0.042, 0.095, { sides: 12 });
     k.cyl("#3b241a", 0.27, 0.529, 0.12, 0.035, 0.004, { sides: 12 });
@@ -258,7 +261,6 @@ const CoffeeTable = {
     k.cyl(CREAM, 0.05, 0.438, 0.14, 0.13, 0.012, { sides: 18 });
     for (let i = 0; i < 6; i++) k.ball("#b0713b", 0.05 + Math.sin(i) * 0.065, 0.458, 0.14 + Math.cos(i * 1.7) * 0.055, 0.034, 0.012, 0.034, { sides: 7 });
     candle(k, 0.4, 0.432, -0.14, 0.09);
-    k.solid(0, 0, 1.15, 0.65, 0, 0.45);
   },
 };
 const Bookshelf = {
@@ -535,7 +537,10 @@ const WindowWall = {
 const SnowGlobe = {
   // base bottom at y 0; radius 0.09 is hand-held, radius 18 is a globe to stand inside
   size: [0.2, 0.22, 0.2],
-  options: { radius: 0.09, base: true, scene: true, zoom: 1.8 },
+  // inside: Bridge (two figures on it), Square (a lit square before a bridge and a frozen river) or City (roofs along a
+  // river, one house with a wide warm window in front). For a globe that moves use items of type Prop, with the pieces
+  // Globe dancers and Globe snow (same radius, own turns) on top.
+  options: { radius: 0.09, base: true, scene: true, zoom: 1.8, inside: "Bridge" },
   build(k, o) {
     const R = Math.max(0.01, o.radius), bh = o.base ? R * 0.62 : 0, cy = bh + R * 0.93;
     if (o.base) {
@@ -549,6 +554,8 @@ const SnowGlobe = {
     }
     k.ball("#cfe6ff", 0, cy, 0, R, R, R, { sides: 32, layer: "glass" });
     if (!o.scene) return;
+    if (o.inside === "Square") return miniSquare(k, R, cy);
+    if (o.inside === "City") return miniCity(k, R, cy);
     // the little world, in scene metres of u each; u = radius / 18 is life size at radius 18
     const u = (R / 18) * o.zoom, SR = R / u, g = cy - 0.52 * R, rg = 0.84 * SR, r = k.random(31);
     const P = (x, y, z) => [x * u, g + y * u, z * u];
@@ -628,6 +635,170 @@ const SnowGlobe = {
   },
 };
 
+// The little worlds, in shares of the globe's radius: ground at -0.45, front toward +z.
+const MINI = 0.45;
+const mini = (k, R, cy) => {
+  const g = cy - MINI * R;
+  return {
+    box: (c, x, y, z, w, h, d, o) => k.box(c, x * R, g + y * R, z * R, w * R, h * R, d * R, o),
+    cyl: (c, x, y, z, r, h, o) => k.cyl(c, x * R, g + y * R, z * R, r * R, h * R, o),
+    cone: (c, x, y, z, r, h, o) => k.cone(c, x * R, g + y * R, z * R, r * R, h * R, o),
+    ball: (c, x, y, z, r, o) => k.ball(c, x * R, g + y * R, z * R, r * R, r * R, r * R, o),
+    wedge: (c, x, y, z, w, h, d, o) => k.wedge(c, x * R, g + y * R, z * R, w * R, h * R, d * R, o),
+  };
+};
+// w along the front, windows on the front; ry turns it (0 = front toward +z)
+function miniHouse(m, r, x, z, w, h, d, ry, wall, big) {
+  const a = (ry * Math.PI) / 180, at = (dx, dz) => [x + dx * Math.cos(a) + dz * Math.sin(a), z - dx * Math.sin(a) + dz * Math.cos(a)];
+  m.box(wall, x, h / 2, z, w, h, d, { ry });
+  m.wedge("#39404e", x, h + 0.045, z, w + 0.02, 0.09, d + 0.03, { ry });
+  m.wedge(SNOW, x, h + 0.057, z, w + 0.026, 0.085, d + 0.02, { ry });
+  const glow = (dx, y, ww, hh, c = "#ffc06a", gain = 0.95) => { const [px, pz] = at(dx, d / 2 + 0.003); m.box(c, px, y, pz, ww, hh, 0.006, { ry, layer: "glow", gain }); };
+  if (big) return glow(0, h * 0.62, w * 0.62, h * 0.36, "#ffd58c", 1.15), glow(-w * 0.3, h * 0.2, 0.025, 0.035), glow(w * 0.3, h * 0.2, 0.025, 0.035);
+  const nx = Math.max(2, Math.round(w / 0.055)), ny = Math.max(1, Math.round(h / 0.075));
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if (r() < 0.62) glow(-w / 2 + (w * (i + 0.5)) / nx, (h * (j + 0.55)) / ny, 0.02, 0.032, r() < 0.3 ? "#ff9e4a" : "#ffc978", 0.6 + r() * 0.5);
+}
+function miniTree(m, x, z, h, lit) {
+  for (let i = 0; i < 4; i++) {
+    m.cone(GREEN, x, h * (0.22 + i * 0.2), z, h * (0.3 - i * 0.062), h * 0.36, { sides: 9 });
+    if (!lit) m.cone(SNOW, x, h * (0.31 + i * 0.2), z, h * (0.15 - i * 0.03), h * 0.16, { sides: 9 });
+  }
+  if (!lit) return;
+  for (let i = 0; i < 70; i++) { const t = i / 70, a = i * 2.4, q = h * 0.3 * (1 - t) + 0.006; m.box(i % 5 ? "#ffd27a" : "#ff8a4a", x + Math.sin(a) * q, h * (0.1 + 0.86 * t), z + Math.cos(a) * q, 0.008, 0.008, 0.008, { layer: "glow" }); }
+  m.ball("#ffe9ac", x, h * 1.04, z, 0.016, { sides: 6, layer: "glow" });
+}
+function miniBridge(m, x, z0, z1) {
+  const L = z0 - z1, z = (z0 + z1) / 2;
+  m.box("#8d8478", x, 0.022, z, 0.12, 0.016, L);
+  m.box(SNOW, x, 0.032, z, 0.09, 0.006, L);
+  for (const s of [-1, 1]) {
+    m.box(IRON, x + s * 0.058, 0.062, z, 0.005, 0.005, L);
+    for (let i = 0; i < 5; i++) {
+      const q = z0 - (L * (i + 0.1)) / 4.2;
+      m.cyl(IRON, x + s * 0.062, 0.075, q, 0.004, 0.12, { sides: 5 });
+      m.ball("#ffd493", x + s * 0.062, 0.142, q, 0.012, { sides: 6, layer: "glow" });
+    }
+  }
+}
+function miniGround(m) {
+  m.cyl(SNOW, 0, -0.03, 0, 0.885, 0.06, { sides: 36 });
+  m.cyl("#c3cde0", 0, -0.16, 0, 0.83, 0.2, { sides: 32 });
+}
+function miniSquare(k, R, cy) {
+  const m = mini(k, R, cy), r = k.random(31);
+  miniGround(m);
+  for (let i = 0; i < 12; i++) { const x = -0.76 + i * 0.138, z = -0.2 + 0.05 * Math.sin(i * 0.9); m.box("#86a9c4", x, 0.003, z, 0.15, 0.008, 0.25, { layer: "satin", ry: Math.cos(i * 0.9) * -14 }); }
+  miniBridge(m, 0, -0.03, -0.38);
+  miniTree(m, -0.36, 0.0, 0.42, true);
+  for (const [x, z, w, h, d, ry] of [[-0.64, 0.02, 0.2, 0.3, 0.13, 70], [-0.6, 0.25, 0.22, 0.34, 0.13, 82], [-0.47, -0.52, 0.24, 0.2, 0.12, 12], [-0.17, -0.62, 0.22, 0.25, 0.12, 4], [0.16, -0.63, 0.22, 0.21, 0.12, -4], [0.45, -0.53, 0.22, 0.24, 0.12, -14]]) miniHouse(m, r, x, z, w, h, d, ry, r() < 0.6 ? "#b98a45" : "#a87a4c");
+  for (const [x, z, h] of [[0.62, -0.2, 0.2], [0.7, 0.0, 0.24], [0.68, 0.2, 0.17], [-0.7, -0.24, 0.2], [0.62, -0.42, 0.18]]) miniTree(m, x, z, h);
+  const q = (R / 18) ** 2;
+  k.light(0, cy + 0.2 * R, 0.4 * R, "#ffd0a0", 34 * q, 2.2 * R);
+}
+// a river town by night, seen across the ice: home with its wide window in the middle, the footbridge on the right, the city behind
+function miniCity(k, R, cy) {
+  const m = mini(k, R, cy), r = k.random(47), night = ["#4b4a55", "#5a4a48", "#45505c", "#5d5348", "#54465a"];
+  miniGround(m);
+  for (let i = 0; i < 14; i++) { const x = -0.8 + i * 0.123; if (Math.abs(x) < 0.8) m.box("#4f78a0", x, 0.003, 0.36, 0.135, 0.008, 0.34 * Math.sqrt(1 - x * x * 0.9), { layer: "satin" }); }
+  for (const [z, w] of [[0.185, 1.6], [0.545, 1.3]]) m.box("#6b6a70", 0, 0.014, z, w, 0.028, 0.012);
+  miniBridge(m, 0.24, 0.57, 0.16);
+  miniHouse(m, r, 0.02, 0.05, 0.25, 0.19, 0.15, 0, "#6d6152", true);
+  for (const [x, z, w, h] of [[-0.3, 0.02, 0.28, 0.25], [-0.6, 0.02, 0.26, 0.24], [0.43, 0.02, 0.26, 0.24], [0.69, 0.0, 0.2, 0.23]]) miniHouse(m, r, x, z, w, h, 0.14, 0, night[(r() * 5) | 0]);
+  for (const [z, n, h0] of [[-0.25, 7, 0.27], [-0.45, 6, 0.36], [-0.64, 4, 0.45]]) for (let i = 0; i < n; i++) { const span = Math.sqrt(0.72 - z * z), x = -span + (2 * span * (i + 0.5)) / n; miniHouse(m, r, x, z, (1.7 * span) / n, h0 + r() * 0.08, 0.12, 0, night[(r() * 5) | 0]); }
+  m.box("#4d5058", -0.14, 0.32, -0.55, 0.08, 0.64, 0.08);
+  m.cone("#3d5a52", -0.14, 0.74, -0.55, 0.065, 0.24, { sides: 8 });
+  for (const [x, z, h] of [[-0.13, 0.12, 0.13], [0.2, -0.08, 0.16], [-0.76, 0.12, 0.15], [0.8, 0.1, 0.13], [-0.3, 0.68, 0.1], [0.0, 0.76, 0.08], [0.42, 0.65, 0.1]]) miniTree(m, x, z, h);
+  const q = (R / 18) ** 2;
+  k.light(0, cy + 0.2 * R, 0.5 * R, "#ffd0a0", 34 * q, 2.2 * R);
+}
+// The crowd of the Square globe: tiny people with their arms up, one in white in the middle. half 0 or 1 gives every
+// other dancer, so two items can bob in turn.
+const GlobeDancers = {
+  size: [0.2, 0.22, 0.2],
+  options: { radius: 0.09, half: 0 },
+  build(k, o) {
+    const R = o.radius, m = mini(k, R, R * 1.55), r = k.random(5), coats = ["#a2323a", "#2f4a6b", "#c98a2f", "#3d5e45", "#7b4a86", "#2f7f7a", "#4a3a34", "#b5562f"];
+    for (let i = 0; i < 74; i++) {
+      const row = i % 8, x = (((i / 8) | 0) - 4.3 + 0.5 * (row % 2) + (r() - 0.5) * 0.4) * 0.118, z = 0.1 + row * 0.075 + (r() - 0.5) * 0.03, lift = [r() * 40, r() * 40];
+      const c = coats[(r() * 8) | 0];
+      if (x * x + z * z > 0.62 || i % 2 !== o.half || (Math.hypot(x, z - 0.33) < 0.06)) continue;
+      person(x, z, c, "#d9a582", lift);
+    }
+    if (!o.half) person(0, 0.33, "#f4f2ee", "#f4f2ee", [20, 26], 1.12);
+    function person(x, z, c, hat, lift, s = 1) {
+      m.cone(c, x, 0.036 * s, z, 0.02 * s, 0.072 * s, { sides: 7 });
+      m.ball(hat, x, 0.08 * s, z, 0.0125 * s, { sides: 7 });
+      for (const k2 of [0, 1]) { const e = k2 ? 1 : -1, a = ((25 + lift[k2]) * Math.PI) / 180; m.box(c, x + e * (0.01 + Math.sin(a) * 0.017) * s, (0.06 + Math.cos(a) * 0.017) * s, z, 0.007 * s, 0.036 * s, 0.007 * s, { rz: (-e * a * 180) / Math.PI }); }
+    }
+  },
+};
+const GlobeSnow = {
+  size: [0.2, 0.22, 0.2],
+  options: { radius: 0.09, seed: 1, count: 110 },
+  build(k, o) {
+    const R = o.radius, cy = R * 1.55, r = k.random(o.seed + 60);
+    for (let i = 0; i < o.count; ) {
+      const x = r() * 2 - 1, y = r() * 1.36 - 0.42, z = r() * 2 - 1;
+      if (x * x + y * y + z * z > 0.84) continue;
+      k.box("#eef4ff", x * R, cy + y * R, z * R, 0.011 * R, 0.011 * R, 0.011 * R, { layer: "glow", gain: 0.7, ry: 45, rx: 35 });
+      i++;
+    }
+  },
+};
+
+// ------------------------------------------------------------------ home
+// A house with one furnished-to-taste room behind a wide window. Origin: the ground under the middle of the window; the
+// front faces +z, the room lies behind it (z 0 to -depth) with its floor at `up`. Nothing blocks a camera in the window.
+const Home = {
+  size: [9.4, 9, 7],
+  options: { width: 7, depth: 5.8, up: 3.5, height: 2.9, window: 4.6, sill: 0.42, high: 2.05, wall: "#c4a578", inner: "#a8876a" },
+  build(k, o) {
+    const W = o.width, D = o.depth, Y = o.up, H = o.height, T = 0.24, out = W + 1.6, ww = o.window, s0 = Y + o.sill, s1 = s0 + o.high, top = Y + H + 0.35, r = k.random(9);
+    // floor of planks, inner walls, ceiling
+    k.box("#3b281c", 0, Y - 0.13, -D / 2, W, 0.24, D);
+    for (let i = 0, n = Math.round(W / 0.2); i < n; i++) for (let z = -D, len = 0; z < -0.01; z += len) (len = Math.min(1 + r() * 0.9, -z)), k.box(["#805838", "#8a6140", "#765033", "#85603f"][(r() * 4) | 0], -W / 2 + ((i + 0.5) * W) / n, Y, z + len / 2, W / n - 0.005, 0.02, len - 0.005);
+    k.walk(0, -D / 2, W, D, Y + 0.01);
+    for (const s of [-1, 1]) (k.box(o.inner, s * (W / 2 + 0.06), Y + H / 2, -D / 2, 0.12, H, D), k.box(CREAM, s * (W / 2 - 0.01), Y + 0.065, -D / 2, 0.02, 0.11, D), k.solid(s * (W / 2 + 0.06), -D / 2, 0.12, D, Y, Y + H));
+    k.box(o.inner, 0, Y + H / 2, -D - 0.06, W, H, 0.12);
+    k.box(CREAM, 0, Y + 0.065, -D + 0.01, W, 0.11, 0.02);
+    k.solid(0, -D - 0.06, W, 0.12, Y, Y + H);
+    k.box("#d8cebc", 0, Y + H + 0.05, -D / 2, W, 0.1, D);
+    // front wall round the window, plastered outside, papered inside
+    const front = (x, y, w, h) => w > 0.01 && h > 0.01 && (k.box(o.wall, x, y, -T / 2 + 0.06, w, h, T - 0.12), k.box(o.inner, x, y, -T + 0.03, w, h, 0.06));
+    for (const s of [-1, 1]) front(s * (ww / 2 + (out - ww) / 4), (Y + top) / 2, (out - ww) / 2, top - Y);
+    front(0, (Y - 0.25 + s0) / 2, ww, s0 - Y + 0.25);
+    front(0, (s1 + top) / 2, ww, top - s1);
+    // timber frame with slim posts, a clear middle, a snowy ledge
+    for (const y of [s0, s1]) k.box(CREAM, 0, y, -0.08, ww + 0.1, 0.09, 0.18);
+    for (const x of [-ww / 2, -ww * 0.27, ww * 0.27, ww / 2]) k.box(CREAM, x, (s0 + s1) / 2, -0.08, 0.06, o.high, 0.12);
+    for (const s of [-1, 1]) k.box(CREAM, s * ww * 0.385, s0 + o.high * 0.72, -0.08, ww * 0.23, 0.04, 0.08);
+    k.box("#9fc4e8", 0, (s0 + s1) / 2, -0.07, ww, o.high, 0.006, { layer: "glass" });
+    k.box(SNOW, 0, s0 - 0.02, 0.09, ww + 0.2, 0.07, 0.16);
+    k.box(CREAM, 0, s0 + 0.02, -T - 0.08, ww + 0.2, 0.05, 0.2);
+    // curtains drawn to the sides
+    k.rod(BRASS, [-ww / 2 - 0.55, s1 + 0.16, -T - 0.09], [ww / 2 + 0.55, s1 + 0.16, -T - 0.09], 0.016);
+    for (const s of [-1, 1]) for (let i = 0; i < 8; i++) k.cyl(i % 2 ? "#6d2730" : "#7f2f38", s * (ww / 2 - 0.02 + i * 0.065), Y + (s1 - Y + 0.16) / 2, -T - 0.09 + (i % 2) * 0.03, 0.042, s1 - Y + 0.12, { sides: 8 });
+    // the rest of the house: ground floor with a door and small lit windows, sides, a snowy roof with a chimney
+    k.box(o.wall, 0, (Y - 0.25) / 2, -D / 2 - 0.1, out, Y - 0.25, D + 0.2);
+    k.solid(0, -D / 2, out, D, 0, Y - 0.25);
+    k.box("#ddd2bb", 0, Y - 0.13, -D / 2 - 0.1, out + 0.12, 0.27, D + 0.3);
+    for (const s of [-1, 1]) k.box(o.wall, s * (W / 2 + 0.46), (Y + top) / 2, -D / 2 - 0.1, 0.68, top - Y, D - 0.1);
+    k.box(o.wall, 0, (Y + top) / 2, -D - 0.2, out, top - Y, 0.14);
+    for (const x of [-3, -1.5, 1.5, 3]) (k.box(FRAME2, x, 1.75, 0.015, 1.02, 1.4, 0.05), k.box("#ffc070", x, 1.75, 0.045, 0.86, 1.24, 0.02, { layer: "glow", gain: 0.6 }), k.box(FRAME2, x, 1.75, 0.06, 0.05, 1.24, 0.02), k.box(SNOW, x, 1.05, 0.1, 1.1, 0.06, 0.16));
+    k.box("#5a2a26", 0, 1.1, 0.03, 1.05, 2.2, 0.06);
+    k.box("#ffc47a", 0, 2.38, 0.03, 1.05, 0.28, 0.04, { layer: "glow", gain: 0.7 });
+    k.box("#77695a", 0, 0.25, 0.01, out + 0.06, 0.5, 0.06);
+    k.box("#ddd2bb", 0, top - 0.02, 0.05, out + 0.2, 0.16, 0.2);
+    k.wedge("#3c4250", 0, top + 1.1, -D / 2 - 0.1, out + 0.4, 2.1, D + 0.9);
+    k.wedge(SNOW, 0, top + 1.2, -D / 2 - 0.1, out + 0.46, 2.08, D + 0.8);
+    k.box("#8d5a4a", W * 0.3, top + 1.9, -D / 2 - 1, 0.7, 1.6, 0.6);
+    k.box(SNOW, W * 0.3, top + 2.74, -D / 2 - 1, 0.8, 0.1, 0.7);
+    // a string of warm lights under the eaves
+    for (let i = 0; i <= 26; i++) k.ball("#ffd08a", -out / 2 + (i * out) / 26, top - 0.2 - 0.09 * Math.abs(Math.sin((i * Math.PI) / 4)), 0.14, 0.035, 0.035, 0.035, { sides: 6, layer: "glow" });
+    k.light(0, Y + H - 0.4, -D * 0.55, "#ffc98c", 11, 9);
+  },
+};
+
 export const rooms = {
   Room, Fireplace, Sofa, Armchair,
   "Coffee table": CoffeeTable,
@@ -642,4 +813,7 @@ export const rooms = {
   "Kitchen counter": KitchenCounter,
   "Window wall": WindowWall,
   "Snow globe": SnowGlobe,
+  "Globe dancers": GlobeDancers,
+  "Globe snow": GlobeSnow,
+  Home,
 };

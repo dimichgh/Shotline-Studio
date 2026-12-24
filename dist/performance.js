@@ -106,8 +106,10 @@ export function leanAt(o, t) {
     mix = (c) => (a[c] || 0) + ((b[c] || 0) - (a[c] || 0)) * u;
   return { pitch: mix("pitch"), side: mix("side") };
 }
-export const jointNames = ["leftArm", "rightArm", "leftElbow", "rightElbow", "leftSway", "rightSway", "leftLeg", "rightLeg", "leftKnee", "rightKnee", "leftWrist", "rightWrist", "leftOut", "rightOut", "leftPoint", "rightPoint"];
-const partOf = { Arm: "shoulder", Elbow: "elbow", Sway: "elbow", Out: "shoulder", Point: "wrist", Wrist: "wrist", Leg: "hip", Knee: "knee" };
+export const jointNames = ["leftArm", "rightArm", "leftElbow", "rightElbow", "leftSway", "rightSway", "leftLeg", "rightLeg", "leftKnee", "rightKnee", "leftWrist", "rightWrist", "leftOut", "rightOut", "leftPoint", "rightPoint", "waist", "waistSide", "waistTurn"];
+const waistNames = ["waist", "waistSide", "waistTurn"];
+export const usesWaist = (o) => [o.joints, ...(o.jointKeys || []).map((k) => k.values)].some((v) => v && waistNames.some((k) => v[k] != null));
+const partOf = { Arm: "shoulder", Elbow: "elbow", Sway: "elbow", Out: "shoulder", Point: "wrist", Wrist: "wrist", Leg: "hip", Knee: "knee", waist: "hip", waistSide: "hip", waistTurn: "hip" };
 // Joint angles at shot time t: `joints`, then `jointKeys` [{at, values}] on top. Like the face they run in shot time,
 // so an arm can go on moving after stopAt has stopped the walk.
 export function jointsAt(o, t) {

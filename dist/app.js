@@ -1611,7 +1611,7 @@ function panel() {
       "<hr>" +
       title("Cast & props", "box") +
       '<div class="actions"><select id="kind">' +
-      ["Explorer", "Actor", "Lander", "Crate", "Rock", "Wall"]
+      ["Explorer", "Actor", "Lander", "Crate", "Rock", "Wall", "Prop"]
         .map((k) => "<option>" + k + "</option>")
         .join("") +
       "</select>" +

@@ -3,7 +3,7 @@ import { gait, plant } from "./gait.js";
 import { updateCamera, opticsFor } from "./cine.js";
 import { grade, fragment } from "./optical.js";
 import { actor } from "./actor.js";
-import { position, heading, leanAt } from "./performance.js";
+import { position, heading, leanAt, usesWaist } from "./performance.js";
 import { iceShell } from "./ice.js";
 import { buildPlastic, plasticActor, plasticHold } from "./plastic.js";
 import { statueSkin, buildDrops } from "./statue.js";
@@ -12,7 +12,7 @@ import { speechLevel } from "./sound.js";
 import * as T from "./three.js";
 import { mergeGeometries } from "./utils.js";
 import { buildStreet, lookSignature } from "./world.js";
-import { buildWorld, worldOf, baseOf } from "./env.js";
+import { buildWorld, worldOf, baseOf, propMeshes } from "./env.js";
 const V = T.Vector3,
   scene = new T.Scene(),
   cam = new T.PerspectiveCamera(45, 1, 0.035, 500),
@@ -260,7 +260,7 @@ let objs = [],
   signature = "";
 function rebuild(items, solid = false) {
   let key = JSON.stringify(
-    items.map((o) => [o.type, o.action, o.action ? o.scale : null, lookSignature(o), !!o.ice, !!o.statue, solid]),
+    items.map((o) => [o.type, o.action, o.action ? o.scale : null, lookSignature(o), !!o.ice, !!o.statue, solid, usesWaist(o), o.type === "Prop" ? [o.kind, o.options] : 0]),
   );
   if (key === signature) return;
   signature = key;
@@ -283,7 +283,8 @@ function rebuild(items, solid = false) {
       if (o.ice) g.ice = iceShell(g);
       if (o.statue) g.statue = statueSkin(g);
       else if (solid) g.plastic = plasticActor(g);
-    } else if (o.type === "Rock")
+    } else if (o.type === "Prop") propMeshes(g, o.kind, o.options);
+    else if (o.type === "Rock")
       rock(g, 0x693936, 0, 0.32, 0, 0.95, 0.66, 0.75);
     else if (o.type === "Crate") {
       // color and band ("#rrggbb") make it a wrapped present: one ribbon each way

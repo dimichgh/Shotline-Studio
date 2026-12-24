@@ -19,6 +19,7 @@ const sizes = {
   Crate: 1,
   Wall: 3,
   Rock: 0.98,
+  Prop: 0.22,
 };
 const size = (o) => sizes[o.type] * o.scale;
 export function validateCine(s) {
@@ -720,6 +721,7 @@ export function report(p) {
               Crate: 0.6,
               Lander: 2.2,
               Wall: 1.25,
+              Prop: 0.12,
             }[o.type] * o.scale;
         if (
           pt.y > base.y &&

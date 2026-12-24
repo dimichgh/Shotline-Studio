@@ -1,7 +1,7 @@
 import { motion, poseRig } from "./actions.js";
 import { gait, plant } from "./gait.js";
 import * as T from "./three.js";
-import { faceAt, bodyTime, jointsAt } from "./performance.js";
+import { faceAt, bodyTime, jointsAt, usesWaist } from "./performance.js";
 import { resolveLook } from "./world.js";
 const { sin, cos, abs, sqrt, PI, exp, max, min } = Math,
   V = T.Vector3,
@@ -428,7 +428,15 @@ export function actor(g, o = {}) {
     ell(foot, hex(L.shoes), 0, 0, 0.04, 0.089, 0.074, 0.159);
     limbs.push({ a, b, wrist, curl, leg: l, knee: d, foot, k });
   }
-  g.rig = { body, limbs };
+  // Waist joints (waist: bend forward, waistSide: toward the actor's right, waistTurn: toward the left): everything above
+  // the hips hangs from one node, so a seated figure can lean, turn and reach while the seat stays put.
+  let waist = null;
+  if (usesWaist(o)) {
+    waist = node(body, 0, 0.921, 0);
+    const legs = new Set(limbs.map((q) => q.leg));
+    for (const c of [...body.children]) if (c !== waist && !legs.has(c)) (waist.add(c), (c.position.y -= 0.921));
+  }
+  g.rig = { body, limbs, waist };
   g.soles = limbs.map((l) => l.foot);
   g.perform = (o, t, seconds, voice, look) => {
     if (o.action) {
@@ -450,6 +458,7 @@ export function actor(g, o = {}) {
       run = pose === "Run",
       step = gait(o, bodyTime(o, t)),
       j = jointsAt(o, t);
+    waist?.rotation.set(((j.waist || 0) * PI) / 180, ((j.waistTurn || 0) * PI) / 180, ((j.waistSide || 0) * PI) / 180, "YXZ");
     body.position.y = step.bob;
     animate({ ...faceAt(o, t), ...look }, seconds, voice);
     for (let limb of limbs) {

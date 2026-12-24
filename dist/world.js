@@ -5,7 +5,7 @@ import { verifyEnv } from "./env.js";
 
 export const sets = ["Canyon", "Studio", "Plate", "Street", "World"];
 export const lights = ["Sunset", "Daylight", "Moonlight"];
-export const types = ["Explorer", "Actor", "Lander", "Rock", "Wall", "Crate"];
+export const types = ["Explorer", "Actor", "Lander", "Rock", "Wall", "Crate", "Prop"];
 export const hairStyles = ["Short", "Long", "Bun"];
 export const builds = ["Male", "Female"];
 

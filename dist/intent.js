@@ -9,12 +9,14 @@
 //   {who, reaches: target, hand: "left"|"right", ...}  the arm is up and points at it
 //   {who, shows: "eyes"|"face"|"left hand"|"right hand"|"feet"|"body", from?, to?}  in frame and not hidden by anyone
 //   {apart: [a, b], min}                               metres
+//   {close: [a, b]}                                    they are meant to touch (a hug, a hand held)
 //   {shy: [a, b]}                                      they never look at each other at the same moment
 //   {who, focus: true, from?, to?}                     sharp
 //   {order: [event, event, ...]}                       events in this order through the whole project
 //     event: {who, does: "steps"|"stops"|"ice"|"ice hand"|"ice face"|"lifts"|"calls"|"leaves", hand?}
 // from/to are 0..1 of the shot.
-import { position, heading } from "./performance.js";
+import { position, heading, jointsAt, usesWaist } from "./performance.js";
+import { pieces } from "./env.js";
 const DEG = 180 / Math.PI;
 export const HEAD_TURN = 0.78 * DEG, // degrees at turn 1
   HEAD_NOD = 0.43 * DEG,
@@ -31,7 +33,21 @@ export function targetPoint(s, target, t) {
   const o = s.items.find((o) => o.name === target);
   if (!o) return null;
   const p = position(o, t);
+  if (o.type === "Actor") return eyePoint(o, t);
+  if (o.type === "Prop") return [p[0], p[1] + (pieces[o.kind ?? "Snow globe"].size[1] / 2) * o.scale, p[2]];
   return [p[0], p[1] + (o.type === "Actor" || o.type === "Explorer" ? EYE * o.scale : 0.5 * o.scale), p[2]];
+}
+// Where an actor's eyes are, with the waist bent (a seated figure leaning to a table).
+function eyePoint(o, t) {
+  const p = position(o, t),
+    j = o.action ? {} : jointsAt(o, t),
+    h = ((heading(o, t) + (j.waistTurn || 0)) * Math.PI) / 180,
+    w = ((j.waist || 0) * Math.PI) / 180,
+    front = usesWaist(o) ? 0.108 : 0, // the eyes sit in front of the neck: it matters once the body bends
+    f = (Math.sin(w) * 0.719 + Math.cos(w) * front) * o.scale,
+    s = -Math.sin(((j.waistSide || 0) * Math.PI) / 180) * 0.719 * o.scale,
+    y = 0.921 - Math.sin(w) * front + 0.719 * Math.cos(w) * Math.cos(((j.waistSide || 0) * Math.PI) / 180);
+  return [p[0] + Math.sin(h) * f + Math.cos(h) * s, p[1] + y * o.scale, p[2] + Math.cos(h) * f - Math.sin(h) * s];
 }
 // Face channels that put actor i's eyes on its target at shot time t, or null. The head does most of it, the eyes the
 // rest; a change of target takes a third of a second.
@@ -44,9 +60,16 @@ export function gazeAt(s, i, t) {
     if (target == null) return { turn: 0, nod: 0, lookX: 0, lookY: 0 };
     const p = targetPoint(s, target, t);
     if (!p) return null;
-    const a = position(o, t),
-      yaw = wrap(Math.atan2(p[0] - a[0], p[2] - a[2]) * DEG - heading(o, t)),
-      pitch = Math.atan2(p[1] - a[1] - EYE * o.scale, Math.hypot(p[0] - a[0], p[2] - a[2])) * DEG,
+    const a = eyePoint(o, t),
+      j = o.action ? {} : jointsAt(o, t),
+      // the target seen from the chest: undo the facing, then the bend and the side lean of the waist
+      h = (heading(o, t) + (j.waistTurn || 0)) / DEG, w = (j.waist || 0) / DEG, l = (j.waistSide || 0) / DEG,
+      [dx, dy, dz] = p.map((x, k) => x - a[k]),
+      x0 = dx * Math.cos(h) - dz * Math.sin(h), z0 = dx * Math.sin(h) + dz * Math.cos(h),
+      y1 = dy * Math.cos(w) + z0 * Math.sin(w), z = z0 * Math.cos(w) - dy * Math.sin(w),
+      x = x0 * Math.cos(l) + y1 * Math.sin(l), y = y1 * Math.cos(l) - x0 * Math.sin(l),
+      yaw = Math.atan2(x, z) * DEG,
+      pitch = Math.atan2(y, Math.hypot(x, z)) * DEG,
       ex = clamp(yaw * 0.25, -EYE_X * 0.7, EYE_X * 0.7),
       ey = clamp(pitch * 0.4, -EYE_Y * 0.8, EYE_Y * 0.8);
     return { turn: clamp((yaw - ex) / HEAD_TURN, -1.35, 1.35), nod: clamp((ey - pitch) / HEAD_NOD, -1.2, 1.2), lookX: ex / EYE_X, lookY: ey / EYE_Y };
@@ -66,7 +89,7 @@ export function verifyIntent(p) {
   for (const s of p.shots) {
     const known = (x) => Array.isArray(x) ? x.length === 3 && x.every(Number.isFinite) : s.items.some((o) => o.name === x);
     for (const o of s.items) {
-      for (const k of ["glide", "hops"]) if (o[k] != null) ok(typeof o[k] === "boolean", k);
+      for (const k of ["glide", "hops", "seated"]) if (o[k] != null) ok(typeof o[k] === "boolean", k);
       if (o.lean != null) ok(Array.isArray(o.lean) && o.lean.length <= 60 && o.lean.every((k, i) => k.at >= 0 && k.at <= 1 && (!i || k.at > o.lean[i - 1].at) && [k.pitch ?? 0, k.side ?? 0].every((x) => Math.abs(x) <= 90)), "lean");
       if (o.hidden != null) ok(typeof o.hidden === "boolean", "hidden");
       if (o.gaze != null) {
@@ -87,6 +110,10 @@ export function verifyIntent(p) {
       }
       if (c.apart) {
         ok(c.apart.length === 2 && c.apart.every(known) && c.min > 0, say);
+        continue;
+      }
+      if (c.close) {
+        ok(c.close.length === 2 && c.close.every(known), say);
         continue;
       }
       if (c.shy) {
