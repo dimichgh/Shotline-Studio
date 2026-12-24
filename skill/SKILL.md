@@ -9,7 +9,7 @@ A browser previs studio the user built. The live project is shared: the user edi
 `http://127.0.0.1:8467/?live` while agents edit it through MCP tools or `sl`. Every save bumps a revision;
 writes with a stale revision are refused. All of it runs on this Mac: no account, no API key, no cost.
 
-`STUDIO=~/Views/Shotline-Studio` (git, private: github.com/dimichgh/Shotline-Studio). Read `$STUDIO/README.md`
+`STUDIO=~/Views/Shotline-Studio` (git, public: github.com/dimichgh/Shotline-Studio). Read `$STUDIO/README.md`
 for the full tool list and the camera lab; this page is the working method.
 
 ## Drive it with sl
@@ -161,4 +161,4 @@ cut where the set or light changes on purpose.
   `dist/race.json` and `dist/stunts.json`) because the action test checks every action against the reels.
 - Then `sl restart` for the live service. Commit with the GitHub no-reply identity
   (`git -c user.name=dimichgh -c user.email=1390164+dimichgh@users.noreply.github.com commit ...`), push only when
-  the user asked, and keep the repo private unless they say otherwise.
+  the user asked, and remember the repo is public: no film files, names, emails or local paths.
